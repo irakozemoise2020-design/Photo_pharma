@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+*.zip
+.vercel/
+.DS_Store
+Thumbs.db
+*.log
+service_role*
