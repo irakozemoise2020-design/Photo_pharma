@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2545">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hotel"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>Hotel</title>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ISHAMI"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="ishami-192.png"><link rel="apple-touch-icon" href="apple-touch-icon-ishami.png">
+<title>ISHAMI</title>
 <script src="config.js"></script>
 <style>
 :root{--bg:#f4f6fa;--card:#fff;--text:#14213d;--mute:#5b6b82;--line:#dfe5ee;--navy:#0b2545;--navy2:#1b4f8a;--acc:#0f766e;--acc2:#0b5c56;--bad:#b91c1c;--warn:#b45309;--ok:#15803d;--blue:#1d4ed8}
@@ -16,7 +16,7 @@ body{font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);co
 button,input,select,textarea{font:inherit;color:inherit}
 .shell{display:flex;flex-direction:column;height:100vh}
 header{background:linear-gradient(90deg,var(--navy),var(--navy2));color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header h1{margin:0;font-size:18px}header small{opacity:.8}
+header h1{margin:0;font-size:18px}header h1 .hlogo{height:30px;width:auto;vertical-align:middle;margin-right:8px;background:#fff;border-radius:8px;padding:2px 4px}.brandlogo{text-align:center;margin-bottom:6px}.brandlogo b{display:block;letter-spacing:4px;font-size:20px;color:#15803d;margin-top:2px}header small{opacity:.8}
 .main{display:flex;flex:1;min-height:0}
 nav{width:210px;background:var(--card);border-right:1px solid var(--line);padding:10px 8px;overflow:auto;flex:none}
 nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:8px;cursor:pointer;color:var(--text);margin-bottom:2px}
@@ -261,6 +261,29 @@ var BIZ_LOOK = { hotel: ['Hotel', '#0b2545', '#1b4f8a', '🏨'], shop: ['Shop', 
 function applyBiz(type, name) {
   var x = BIZ_LOOK[type]; if (!x) return;
   try { var r = document.documentElement.style; r.setProperty('--navy', x[1]); r.setProperty('--navy2', x[2]); document.title = (name ? name + ' - ' : '') + x[0]; var l = document.querySelector('link[rel="icon"]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); } l.type = 'image/svg+xml'; l.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">' + x[3] + '</text></svg>'); } catch (e) { }
+  applyBrand(type, name);
+}
+/** Every business except the hotel is "ISHAMI" with the leaf logo: window title, installed-app name and icon. (Reinstall the app on the phone/computer once to see the new name and icon.) */
+var BRAND = (function () { var i = { app: 'ISHAMI', short: 'ISHAMI', icon: 'ishami', apple: 'apple-touch-icon-ishami.png', logo: 'ishami-logo.png' }; return { studio: i, pharmacy: i, shop: i, rental: i, hotel: { app: 'Hotel', full: 'Hotel Management', short: 'Hotel', icon: 'icon', apple: 'apple-touch-icon.png' } }; })();
+/** The ISHAMI leaf logo (with the name under it) for the sign-in screens; nothing for the hotel. */
+function brandLogo(type, h) { var b = BRAND[type || 'studio']; return b && b.logo ? '<div class="brandlogo"><img src="' + b.logo + '" alt="' + b.app + '" style="height:' + (h || 72) + 'px"><b>' + b.app + '</b></div>' : ''; }
+function applyBrand(type, name) {
+  var b = BRAND[type]; if (!b) return;
+  try {
+    var x = BIZ_LOOK[type], base = location.origin + location.pathname.replace(/[^\/]*$/, ''), short = String(b.short || name || b.app); if (short.length > 12) { short = short.slice(0, 12); var sp = short.lastIndexOf(' '); if (sp > 3) short = short.slice(0, sp); }
+    document.title = (name ? name + ' - ' : '') + b.app;
+    var head = function (sel, make) { var el = document.querySelector(sel); if (!el) { el = make(); document.head.appendChild(el); } return el; };
+    var link = function (rel) { return function () { var l = document.createElement('link'); l.rel = rel; return l; }; }, meta = function (nm) { return function () { var m = document.createElement('meta'); m.name = nm; return m; }; };
+    var key = type + '|' + short, mf = head('link[rel="manifest"]', link('manifest'));
+    if (mf.getAttribute('data-brand') !== key) {
+      var man = { name: b.full || b.app, short_name: short, start_url: base, scope: base, display: 'standalone', orientation: 'any', background_color: x[1], theme_color: x[1], icons: [{ src: base + b.icon + '-192.png', sizes: '192x192', type: 'image/png' }, { src: base + b.icon + '-512.png', sizes: '512x512', type: 'image/png' }, { src: base + b.icon + '-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
+      var old = mf.getAttribute('data-blob'); mf.href = URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' })); mf.setAttribute('data-blob', mf.href); mf.setAttribute('data-brand', key); if (old) URL.revokeObjectURL(old);
+    }
+    var ic = head('link[rel="icon"]', link('icon')); ic.type = 'image/png'; ic.href = b.icon + '-192.png';
+    head('link[rel="apple-touch-icon"]', link('apple-touch-icon')).href = b.apple;
+    head('meta[name="apple-mobile-web-app-title"]', meta('apple-mobile-web-app-title')).content = short;
+    head('meta[name="theme-color"]', meta('theme-color')).content = x[1];
+  } catch (e) { }
 }
 function draw() {
   var app = $('#app');
@@ -269,7 +292,7 @@ function draw() {
   if (SET && SET.business_type) applyBiz(SET.business_type, SET.hotel_name);
   var pages = navPages();
   if (!PAGE || !(pages.some(function (p) { return p[0] === PAGE; }) || (PAGE === 'messages' && has('MESSAGES')))) PAGE = pages.length ? pages[0][0] : 'dashboard';
-  app.innerHTML = '<div class="shell"><header><div><h1>' + esc(SET.hotel_name) + '</h1><small>' + esc(TODAY) + ' - <b>' + esc((BIZ_LOOK[SET.business_type] || ['Hotel'])[0]) + '</b></small></div><div><span>' + esc(ME.name) + ' (' + esc(ME.role.toLowerCase()) + ')</span> ' + (has('MESSAGES') ? '<button class="btn small" id="chatBtn" title="Messages between departments">&#128172; Messages <span id="chatDot"></span></button>' : '') + bellButton() + ' <button class="btn small" id="pw">Password</button> <button class="btn small" id="out">Sign out</button></div></header><div class="main"><nav id="nav"></nav><div class="page" id="page"></div></div></div>';
+  app.innerHTML = '<div class="shell"><header><div><h1>' + ((BRAND[SET.business_type] || {}).logo ? '<img class="hlogo" src="' + BRAND[SET.business_type].logo + '" alt="">' : '') + esc(SET.hotel_name) + '</h1><small>' + esc(TODAY) + ' - <b>' + esc((BIZ_LOOK[SET.business_type] || ['Hotel'])[0]) + '</b></small></div><div><span>' + esc(ME.name) + ' (' + esc(ME.role.toLowerCase()) + ')</span> ' + (has('MESSAGES') ? '<button class="btn small" id="chatBtn" title="Messages between departments">&#128172; Messages <span id="chatDot"></span></button>' : '') + bellButton() + ' <button class="btn small" id="pw">Password</button> <button class="btn small" id="out">Sign out</button></div></header><div class="main"><nav id="nav"></nav><div class="page" id="page"></div></div></div>';
   $('#nav').innerHTML = pages.map(function (p) { return '<button data-p="' + p[0] + '" class="' + (p[0] === PAGE ? 'on' : '') + '">' + p[1] + '</button>'; }).join('');
   $('#nav').onclick = function (e) { var b = e.target.closest('button'); if (b) { PAGE = b.dataset.p; draw(); } };
   $('#out').onclick = function () { signOut(); };
@@ -385,7 +408,7 @@ function navPages() {
 }
 function signOut(expired) { TOKEN = null; bellClose(); BELL_N = null; clearTimeout(BELL_TIMER); try { sessionStorage.removeItem('hotel_token'); } catch (e) {} if (expired) toast('Please sign in again.', true); draw(); }
 function drawSetup(app) {
-  app.innerHTML = '<div class="login"><h2 style="margin-top:0">Welcome - first time setup</h2><p class="hint">Create the administrator account. You can add the other staff afterwards.</p><label>Hotel name<input id="h"></label><label>Your full name<input id="n"></label><label>Username<input id="u" autocomplete="username"></label><label>Password (8 or more characters)<input id="p" type="password" autocomplete="new-password"></label><button class="btn primary" id="go" style="width:100%">Create and continue</button></div>';
+  app.innerHTML = '<div class="login">' + brandLogo() + '<h2 style="margin-top:0">Welcome - first time setup</h2><p class="hint">Create the administrator account. You can add the other staff afterwards.</p><label>Hotel name<input id="h"></label><label>Your full name<input id="n"></label><label>Username<input id="u" autocomplete="username"></label><label>Password (8 or more characters)<input id="p" type="password" autocomplete="new-password"></label><button class="btn primary" id="go" style="width:100%">Create and continue</button></div>';
   $('#go').onclick = async function () {
     var r = await server('setupFirstAdmin', [$('#u').value, $('#n').value, $('#p').value, $('#h').value]);
     if (!r.ok) return toast(r.error, true);
@@ -393,7 +416,7 @@ function drawSetup(app) {
   };
 }
 function drawLogin(app) {
-  app.innerHTML = '<div class="login"><h2 style="margin-top:0">Sign in</h2><label>Business code<input id="bc" autocomplete="off" autocapitalize="off" value="" placeholder="given by your provider"></label><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><button class="btn primary" id="go" style="width:100%">Sign in</button></div>';
+  app.innerHTML = '<div class="login">' + brandLogo() + '<h2 style="margin-top:0">Sign in</h2><label>Business code<input id="bc" autocomplete="off" autocapitalize="off" value="" placeholder="given by your provider"></label><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><button class="btn primary" id="go" style="width:100%">Sign in</button></div>';
   var go = async function () {
     var b = $('#go'); b.disabled = true;
     try {
@@ -1982,51 +2005,45 @@ async function staffDocsModal(s) {
 // MESSAGES PAGE (Chat)
 // ====================================================================
 PAGES.messages = async function (el) {
-  var cd = await Promise.all([call('chatConversations'), call('deptList')]), convs = cd[0], depts = cd[1];
+  var cd = await Promise.all([call('chatConversations'), call('chatTargets')]), convs = cd[0], tg = cd[1];
+  CHATLBL = {}; tg.people.forEach(function (p) { CHATLBL[p.key] = p.label; }); convs.forEach(function (c) { if (c.label) CHATLBL[c.name] = c.label; });
 
   el.innerHTML = '<h2>Messages</h2>' +
-    '<p class="hint">Everyone can write to a department. A message is only visible to that department (and to you as the sender).</p>' +
+    '<p class="hint">Write to everyone, to a team, or privately to one person. A team message is only visible to that team (and to you as the sender); a private message only to you and that person.</p>' +
     '<div class="chat-wrap">' +
-      '<div class="chat-convs" id="convs">' +
-        '<button class="btn primary" id="newMsgBtn" style="margin:6px; width:calc(100% - 12px)">+ New Message</button>' +
-        '<div class="chat-convs-list">' +
-          convs.map(function (c, i) {
-            return '<div class="chat-conv" data-i="' + i + '"><span class="when">' + esc(c.when || '') + '</span><div class="name">' + esc(c.name) + (c.unread ? ' <span class="unread">' + c.unread + '</span>' : '') + '</div><div class="last">' + esc(c.last || 'No messages yet') + '</div></div>';
-          }).join('') +
-        '</div>' +
-      '</div>' +
+      '<div class="chat-convs" id="convs"></div>' +
       '<div class="chat-thread-wrap" id="threadWrap"><p class="hint" style="padding:20px">Pick a conversation on the left to read the messages and reply.</p></div>' +
     '</div>';
 
-  var openConv = function (name) {
-    el.querySelectorAll('.chat-conv').forEach(function (div) { div.classList.toggle('on', div.querySelector('.name').textContent.trim().startsWith(name)); });
-    loadThread(el, name, convs);
-  };
-
-  el.querySelectorAll('.chat-conv').forEach(function (div) {
-    div.onclick = function () {
-      var c = convs[+div.dataset.i];
-      openConv(c.name);
-    };
-  });
-
-  $('#newMsgBtn', el).onclick = function () {
-    var opts = depts.filter(function (d) { return d.active; }).map(function (d) { return [d.name, d.name]; });
-    ask('New message to...', [['dept', 'Choose a department', 'select', '', opts]], function (g) {
-      if (!g('dept')) return false;
-      openConv(g('dept'));
-    }, 'Start');
-  };
-
+  var openConv = function (name) { chatPaint(el, convs, name); loadThread(el, name, convs); };
+  chatPaint(el, convs, '', openConv, function () { chatNew(tg, openConv); });
   if (convs.length) openConv(convs[0].name);
 };
+var CHATLBL = {};
+function chatLabel(name) { return CHATLBL[name] || name; }
+/** The list on the left: every conversation, with its unread count; the open one is highlighted. */
+function chatPaint(el, convs, active, openConv, newFn) {
+  var left = $('#convs', el); if (!left) return;
+  if (openConv) { left._open = openConv; left._new = newFn; }
+  left.innerHTML = '<button class="btn primary" id="newMsgBtn" style="margin:6px; width:calc(100% - 12px)">+ New Message</button><div class="chat-convs-list">' +
+    convs.map(function (c, i) { return '<div class="chat-conv' + (c.name === active ? ' on' : '') + '" data-i="' + i + '" data-n="' + esc(c.name) + '"><span class="when">' + esc(c.when || '') + '</span><div class="name">' + esc(chatLabel(c.name)) + (c.unread ? ' <span class="unread">' + c.unread + '</span>' : '') + '</div><div class="last">' + esc(c.last || 'No messages yet') + '</div></div>'; }).join('') + '</div>';
+  left.querySelectorAll('.chat-conv').forEach(function (div) { div.onclick = function () { left._open(convs[+div.dataset.i].name); }; });
+  $('#newMsgBtn', left).onclick = function () { left._new(); };
+}
+/** "New message": choose Everyone, a team, or one person. */
+function chatNew(tg, openConv) {
+  var opts = [['', '- choose -'], ['Everyone', 'Everyone (all staff)']].concat(tg.people.map(function (p) { return [p.key, p.label]; })).concat(tg.teams.map(function (t) { return [t, 'Team: ' + t]; }));
+  ask('New message to...', [['to', 'Who is it for?', 'select', '', opts]], function (g) {
+    if (!g('to')) return false;
+    openConv(g('to'));
+  }, 'Start');
+}
 
 async function loadThread(el, dept, convs) {
   var threadWrap = $('#threadWrap', el);
   if (!threadWrap) return;
-  var msgs = await call('chatMessages', dept);
-  var mine = (RIGHTS.indexOf('MESSAGES') >= 0);
-  threadWrap.innerHTML = '<div class="chat-header"><div class="who">' + esc(dept) + '</div><div class="sub">' + (dept === 'Everyone' ? 'Open to all staff' : 'Only members of ' + esc(dept) + ' (and the sender) can read this.') + '</div></div>' +
+  var msgs = await call('chatMessages', dept), lab = chatLabel(dept), direct = String(dept).charAt(0) === '@';
+  threadWrap.innerHTML = '<div class="chat-header"><div class="who">' + esc(lab) + '</div><div class="sub">' + (dept === 'Everyone' ? 'Open to all staff' : direct ? 'Private: only you and ' + esc(lab) + ' can read this.' : 'Only members of ' + esc(lab) + ' (and the sender) can read this.') + '</div></div>' +
     '<div class="chat-thread" id="thread">' + (msgs.length ? msgs.map(function (m) {
       var me = m.from_user === ME.id;
       var cls = 'chat-bubble' + (me ? ' mine' : '') + (m.important ? ' imp' : '');
@@ -2038,7 +2055,7 @@ async function loadThread(el, dept, convs) {
     }).join('') : '<p class="hint" style="text-align:center;padding:20px">No messages yet. Write the first one below.</p>') + '</div>' +
     '<div class="chat-input-wrap">' +
       '<div class="chat-files" id="fileList"></div>' +
-      '<textarea id="msgText" placeholder="Write a message to ' + esc(dept) + '..."></textarea>' +
+      '<textarea id="msgText" placeholder="Write a message to ' + esc(lab) + '..."></textarea>' +
       '<div class="bar" style="margin:8px 0 0 0">' +
         '<label><input type="checkbox" id="msgImp"> Important</label>' +
         '<input type="file" id="msgFile" multiple style="max-width:260px">' +
@@ -2084,19 +2101,9 @@ async function loadThread(el, dept, convs) {
       pendingFiles = []; renderPending();
       threadWrap.querySelector('#msgText').value = '';
       threadWrap.querySelector('#msgImp').checked = false;
-      var convs = await call('chatConversations');
-      await loadThread(el, dept, convs);
-      var left = $('#convs', el);
-      if (left) {
-        left.innerHTML = '<button class="btn primary" id="newMsgBtn" style="margin:6px; width:calc(100% - 12px)">+ New Message</button>' +
-          '<div class="chat-convs-list">' +
-          convs.map(function (c, i) {
-            return '<div class="chat-conv" data-i="' + i + '"><span class="when">' + esc(c.when || '') + '</span><div class="name">' + esc(c.name) + (c.unread ? ' <span class="unread">' + c.unread + '</span>' : '') + '</div><div class="last">' + esc(c.last || 'No messages yet') + '</div></div>';
-          }).join('') + '</div>';
-        left.querySelectorAll('.chat-conv').forEach(function (div) {
-          div.onclick = function () { var c = convs[+div.dataset.i]; loadThread(el, c.name, convs); el.querySelectorAll('.chat-conv').forEach(function (x) { x.classList.toggle('on', x.dataset.i === div.dataset.i); }); };
-        });
-      }
+      var convs2 = await call('chatConversations'); convs2.forEach(function (c) { if (c.label) CHATLBL[c.name] = c.label; });
+      await loadThread(el, dept, convs2);
+      chatPaint(el, convs2, dept);
       refreshChatBadge();
     } catch (e) {} finally { b.disabled = false; }
   };
@@ -3401,11 +3408,31 @@ function stuCols(money, extra) {
   return extra ? c.concat(extra) : c;
 }
 function stuPrint(html) { $('#printArea').innerHTML = html; window.print(); }
+/** Company block of the studio receipt: name, address, then TIN and phone on their own line. */
+function stuHead() {
+  var R = (SET && SET.receipt) || {}, name = R.receipt_name || (SET && SET.hotel_name) || '', l2 = [R.receipt_tin ? 'TIN: ' + R.receipt_tin : '', R.receipt_phone ? 'Tel: ' + R.receipt_phone : ''].filter(function (x) { return x; }).join(' &nbsp; ');
+  return '<h2 style="margin-bottom:2px">' + esc(name) + '</h2>' + (R.receipt_address ? '<div>' + esc(R.receipt_address) + '</div>' : '') + (l2 ? '<div><b>' + l2 + '</b></div>' : '') + (R.receipt_lines ? '<div>' + String(R.receipt_lines).split('\n').map(esc).join(' - ') + '</div>' : '');
+}
 function stuReceiptHtml(v) {
   var ln = function (a, b, bold) { return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + a + '</td><td style="text-align:right">' + b + '</td></tr>'; }, refund = v.kind === 'REFUND';
-  return '<div style="max-width:320px;font-family:monospace;font-size:13px"><div style="text-align:center">' + docHead() + '</div><p style="text-align:center;margin:4px 0">' + (refund ? 'REFUND ' : v.kind === 'DEPOSIT' ? 'DEPOSIT RECEIPT ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(v.at) + '</p><table style="width:100%;border-top:1px dashed #000;border-bottom:1px dashed #000">' + ln('Client', esc(v.client)) + ln('Booking', esc(v.ref)) + ln('For', esc(v.title)) + ln('Shoot date', esc(v.shoot_date) + (v.start_time ? ' ' + esc(v.start_time) : '')) + ln('Pictures ready by', esc(v.due_date || '-')) + ln(refund ? 'Refunded by' : 'Paid by', esc(stuMethod(v.method))) + ln('Served by', esc(v.by)) + '</table><table style="width:100%">' + ln('Booking total', num(v.total)) + ln('Paid so far', num(v.paid_so_far)) + ln((refund ? 'REFUNDED ' : 'AMOUNT ') + esc(v.currency), num(Math.abs(v.amount)), 1) + ln('BALANCE LEFT', num(v.balance_after), 1) + '</table>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '<p style="text-align:center;margin-top:10px">Thank you!</p></div>';
+  return '<div style="max-width:320px;font-family:monospace;font-size:13px"><div style="text-align:center">' + stuHead() + '</div><p style="text-align:center;margin:4px 0">' + (refund ? 'REFUND ' : v.kind === 'DEPOSIT' ? 'DEPOSIT RECEIPT ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(v.at) + '</p><table style="width:100%;border-top:1px dashed #000;border-bottom:1px dashed #000">' + ln('Client', esc(v.client)) + ln('Booking', esc(v.ref)) + ln('For', esc(v.title)) + ln('Shoot date', esc(v.shoot_date) + (v.start_time ? ' ' + esc(v.start_time) : '')) + ln('Pictures taken', v.photos_count ? num(v.photos_count) : 'not yet') + ln('Photographer' + ((v.photographers || []).length > 1 ? 's' : ''), esc((v.photographers || []).join(', ') || v.photographer || '-')) + ln('Pictures ready by', esc(v.due_date || '-')) + ln(refund ? 'Refunded by' : 'Paid by', esc(stuMethod(v.method))) + ln('Served by', esc(v.by)) + '</table><table style="width:100%">' + ln('Booking total', num(v.total)) + ln('Paid so far', num(v.paid_so_far)) + ln((refund ? 'REFUNDED ' : 'AMOUNT ') + esc(v.currency), num(Math.abs(v.amount)), 1) + ln('BALANCE LEFT', num(v.balance_after), 1) + '</table>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '<p style="text-align:center;margin-top:10px">Thank you!</p><p style="text-align:center;font-weight:700;letter-spacing:1px;border-top:1px dashed #000;padding-top:6px;margin-top:8px">UNOFFICIAL INVOICE</p></div>';
 }
-function stuShowReceipt(id) { return call('studioReceipt', id).then(function (v) { modal('Receipt ' + v.receipt_no, stuReceiptHtml(v), [['Close'], ['Print', function () { stuPrint(stuReceiptHtml(v)); return false; }, 'primary', 1]]); }); }
+/** The receipt as a WhatsApp message: company block on top (name, address, phone, TIN), the details, and UNOFFICIAL INVOICE at the bottom. */
+function stuReceiptText(v) {
+  var R = (SET && SET.receipt) || {}, name = R.receipt_name || (SET && SET.hotel_name) || v.business || '', cur = v.currency || '', refund = v.kind === 'REFUND', m = function (n) { return num(n) + ' ' + cur; };
+  var head = ['*' + name + '*', R.receipt_address || '', [R.receipt_tin ? 'TIN: ' + R.receipt_tin : '', R.receipt_phone ? 'Tel: ' + R.receipt_phone : ''].filter(function (x) { return x; }).join('  |  ')].filter(function (x) { return x; });
+  var ph = (v.photographers || []).length ? v.photographers : (v.photographer ? [v.photographer] : []);
+  var rows = ['*' + (refund ? 'REFUND ' : v.kind === 'DEPOSIT' ? 'DEPOSIT RECEIPT ' : 'RECEIPT ') + v.receipt_no + '*', 'Date: ' + String(v.at || '').slice(0, 16), 'Booking: ' + v.ref, '', 'Client: ' + v.client, 'Service: ' + v.title,
+    'Pictures taken: ' + (v.photos_count ? num(v.photos_count) : 'not yet'), 'Photographer' + (ph.length > 1 ? 's' : '') + ': ' + (ph.join(', ') || '-')];
+  if (v.shoot_date) rows.push('Shoot date: ' + v.shoot_date + (v.start_time ? ' ' + v.start_time : ''));
+  rows.push('Pictures ready on: ' + (v.due_date || '-'), '', 'Booking total: ' + m(v.total), 'Paid so far: ' + m(v.paid_so_far), '*' + (refund ? 'Refunded now: ' : 'This payment: ') + m(Math.abs(v.amount)) + ' (' + stuMethod(v.method) + ')*', '*Balance left: ' + m(v.balance_after) + '*', '', 'Thank you!', '', 'UNOFFICIAL INVOICE');
+  return head.join('\n') + '\n' + '----------------------' + '\n' + rows.join('\n');
+}
+function stuSendReceipt(v) {
+  var d = stuPhone(v.phone); if (!d) { toast('This client has no phone number. Add it on the client page first.', true); return; }
+  window.open('https://wa.me/' + d + '?text=' + encodeURIComponent(stuReceiptText(v)), '_blank', 'noopener');
+}
+function stuShowReceipt(id) { return call('studioReceipt', id).then(function (v) { modal('Receipt ' + v.receipt_no, stuReceiptHtml(v), [['Close'], ['Print', function () { stuPrint(stuReceiptHtml(v)); return false; }, '', 1], ['Send to client on WhatsApp', function () { stuSendReceipt(v); return false; }, 'primary', 1]]); }); }
 
 // ---------- one booking: everything about it, and the buttons that move it forward ----------
 function stuOpen(id, after) {

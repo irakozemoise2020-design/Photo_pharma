@@ -169,7 +169,7 @@ function resetPw(c) {
 function upgradeAll() {
   act(owner('ownerUpgrade'), function (r) {
     var n = r.results.filter(function (x) { return x.ok && !x.skipped; }).length, bad = r.results.filter(function (x) { return !x.ok; });
-    dialog('<h3>Upgrade</h3><p>' + (n ? n + ' client(s) upgraded to version ' + r.latest + '.' : 'Every client is already up to date (version ' + r.latest + ').') + '</p>' + (bad.length ? '<div class="note">Could not upgrade: ' + bad.map(function (x) { return esc(x.code) + ' (' + esc(x.error) + ')'; }).join('; ') + '. The others were not affected. Press the button again after fixing.</div>' : ''), [['Close']]);
+    dialog('<h3>Upgrade</h3><p>' + (n ? n + ' client(s) upgraded to version ' + r.latest + '.' : bad.length ? 'No client was upgraded.' : 'Every client is already up to date (version ' + r.latest + ').') + '</p>' + (bad.length ? '<div class="note">Could not upgrade: ' + bad.map(function (x) { return esc(x.code) + ' (' + esc(x.error) + ')'; }).join('; ') + '. The others were not affected. Press the button again after fixing.</div>' : ''), [['Close']]);
     draw();
   });
 }
