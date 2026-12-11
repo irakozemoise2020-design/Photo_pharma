@@ -426,7 +426,8 @@ function drawLogin(app) {
   };
   $('#bc').value = bizCode(); $('#go').onclick = go;
   server('bizInfo', []).then(function (r) {
-    if (!r || !r.ok || !r.data) return; var d = r.data; if (d.type) applyBiz(d.type, d.name);
+    if (!r || !r.ok || !r.data) return; var d = r.data; if (d.type) applyBiz(d.type, d.name); if (d.logo && /^data:image\/(png|jpeg|webp);base64,/.test(d.logo)) { var lgb = $('.login'); if (lgb && !lgb.querySelector('.loginlogo')) lgb.insertAdjacentHTML('afterbegin', '<div class="loginlogo" style="text-align:center;margin-bottom:8px"><img src="' + esc(d.logo) + '" alt="" style="max-height:84px;max-width:220px"></div>'); }
+    if (d.logo && /^data:image\/(png|jpeg|webp);base64,/.test(d.logo)) { var lgb = $('.login'); if (lgb && !lgb.querySelector('.loginlogo')) lgb.insertAdjacentHTML('afterbegin', '<div class="loginlogo" style="text-align:center;margin-bottom:8px"><img src="' + esc(d.logo) + '" alt="" style="max-height:84px;max-width:220px"></div>'); }
     if (d.locked) { $('#bc').value = ''; var w = $('#bc').parentNode; w.style.display = 'none'; var h = $('.login h2'); if (h) h.textContent = (d.name || 'Sign in') + ' - ' + (BIZ_LOOK[d.type] || [''])[0]; }
   }).catch(function () { }); $('#p').onkeydown = function (e) { if (e.key === 'Enter') go(); };
 }
@@ -2704,10 +2705,68 @@ async function shopDashboard(el) {
 }
 
 // ---------- receipts ----------
+// ---------- receipt as a picture (drawn on a canvas, no library needed) ----------
+function rcpLogoHtml(h) { return SET && SET.logo ? '<div style="text-align:center;margin-bottom:4px"><img src="' + esc(SET.logo) + '" alt="" style="max-height:' + (h || 56) + 'px;max-width:200px"></div>' : ''; }
+function rcpLoadLogo() { return new Promise(function (res) { if (!SET || !SET.logo) return res(null); var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = SET.logo; }); }
+/** items: {k:'text', t, b, s, c} | {k:'row', l, r, b} | {k:'rule'} | {k:'gap', h}. Returns a PNG blob. */
+async function rcpBlob(items) {
+  var W = 440, S = 2, PAD = 20, FONT = 'Arial, Helvetica, sans-serif', logo = await rcpLoadLogo(), c = document.createElement('canvas'), x = c.getContext('2d');
+  function font(b, s) { x.font = (b ? 'bold ' : '') + s + 'px ' + FONT; }
+  function wrap(t, maxW) {
+    var out = [], line = '';
+    String(t == null ? '' : t).split(/\s+/).forEach(function (w) {
+      while (x.measureText(w).width > maxW && w.length > 1) { var k = w.length - 1; while (k > 1 && x.measureText(w.slice(0, k)).width > maxW) k--; if (line) { out.push(line); line = ''; } out.push(w.slice(0, k)); w = w.slice(k); }
+      var t2 = line ? line + ' ' + w : w; if (!line || x.measureText(t2).width <= maxW) line = t2; else { out.push(line); line = w; }
+    });
+    if (line || !out.length) out.push(line); return out;
+  }
+  function layout(draw) {
+    var y = PAD; x.textBaseline = 'alphabetic'; x.fillStyle = '#111'; x.strokeStyle = '#111';
+    if (logo) { var h = Math.min(70, logo.height), w = logo.width * h / logo.height; if (w > 200) { w = 200; h = logo.height * w / logo.width; } if (draw) x.drawImage(logo, (W - w) / 2, y, w, h); y += h + 12; }
+    items.forEach(function (it) {
+      if (it.k === 'gap') { y += it.h || 8; return; }
+      if (it.k === 'rule') { y += 6; if (draw) { x.save(); x.setLineDash([5, 4]); x.lineWidth = 1; x.beginPath(); x.moveTo(PAD, y); x.lineTo(W - PAD, y); x.stroke(); x.restore(); } y += 12; return; }
+      var s = it.s || 16, lh = Math.round(s * 1.4); font(it.b, s);
+      if (it.k === 'text') { wrap(it.t, W - 2 * PAD).forEach(function (ln) { y += lh; if (draw) { x.textAlign = it.c ? 'center' : 'left'; x.fillText(ln, it.c ? W / 2 : PAD, y - 4); } }); return; }
+      if (it.k === 'row') { var rw = x.measureText(String(it.r)).width, ls = wrap(it.l, W - 2 * PAD - rw - 14); ls.forEach(function (ln, i) { y += lh; if (draw) { x.textAlign = 'left'; x.fillText(ln, PAD, y - 4); if (i === 0) { x.textAlign = 'right'; x.fillText(String(it.r), W - PAD, y - 4); } } }); }
+    });
+    return y + PAD;
+  }
+  var H = layout(false); c.width = W * S; c.height = H * S; x = c.getContext('2d'); x.scale(S, S); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); layout(true);
+  return new Promise(function (res, rej) { c.toBlob(function (b) { b ? res(b) : rej(new Error('The picture could not be made.')); }, 'image/png'); });
+}
+/** Phone: opens the share sheet with the picture (WhatsApp is in it). Computer: copies the picture and saves it, then offers to open the WhatsApp chat. */
+async function rcpShare(items, name, text, phone) {
+  var blob; try { blob = await rcpBlob(items); } catch (e) { toast('The picture could not be made.', true); return; }
+  var file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: text, text: text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  var copied = false; try { if (navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); copied = true; } } catch (e) { copied = false; }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  var btns = [['Close']]; if (phone) btns.push(['Open WhatsApp chat', function () { window.open('https://wa.me/' + phone, '_blank', 'noopener'); return false; }, 'primary', 1]);
+  modal('Receipt picture ready', '<p>The picture was saved as <b>' + esc(name) + '</b>' + (copied ? ' and copied.' : '.') + '</p><p>' + (phone ? 'Press <b>Open WhatsApp chat</b>, then ' : 'In WhatsApp, ') + (copied ? 'paste it with <b>Ctrl+V</b> (or attach the saved file)' : 'attach the saved file') + ' and press Send.</p>', btns, true);
+}
+function shopReceiptItems(v) {
+  var T = function (t, o) { o = o || {}; return { k: 'text', t: t, b: o.b, s: o.s, c: o.c == null ? 1 : o.c }; }, sign = v.kind === 'RETURN' ? -1 : 1, it = [];
+  it.push(T(v.business, { b: 1, s: 22 }), T((v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + v.receipt_no, { b: 1 }), T(String(v.sold_at).slice(0, 16)), T('Served by ' + v.by));
+  if (v.customer) it.push(T('Customer: ' + v.customer)); if (v.status === 'VOID') it.push(T('CANCELLED', { b: 1 }));
+  it.push({ k: 'rule' });
+  v.lines.forEach(function (l) { it.push({ k: 'row', l: l.name, r: num(l.line_total) }, { k: 'text', t: shopQ(l.qty) + ' x ' + num(l.unit_price), s: 13, c: 0 }); });
+  it.push({ k: 'rule' });
+  if (v.discount) it.push({ k: 'row', l: 'Subtotal', r: num(Math.abs(v.subtotal)) }, { k: 'row', l: 'Discount', r: '-' + num(Math.abs(v.discount)) });
+  it.push({ k: 'row', l: 'TOTAL ' + v.currency, r: num(Math.abs(v.total)), b: 1 });
+  if (v.kind === 'SALE') { it.push({ k: 'row', l: 'Paid (' + v.method + ')', r: num(v.paid) }); if (v.total - v.paid > 0) it.push({ k: 'row', l: 'Balance on credit', r: num(v.total - v.paid), b: 1 }); }
+  else it.push({ k: 'row', l: v.method === 'CREDIT' ? 'Taken off customer account' : 'Refunded in cash', r: num(Math.abs(v.total)) });
+  it.push({ k: 'gap', h: 6 }, T('Thank you!'));
+  return it;
+}
+function shopSharePicture(v) { return rcpShare(shopReceiptItems(v), 'receipt-' + String(v.receipt_no).replace(/[^A-Za-z0-9_-]/g, '') + '.png', 'Receipt ' + v.receipt_no + ' - ' + v.business, ''); }
+
 function shopReceiptHtml(v) {
   var rows = v.lines.map(function (l) { return '<tr><td>' + esc(l.name) + '<br><small>' + shopQ(l.qty) + ' x ' + num(l.unit_price) + '</small></td><td style="text-align:right;vertical-align:bottom">' + num(l.line_total) + '</td></tr>'; }).join('');
   var sign = v.kind === 'RETURN' ? -1 : 1, ln = function (a, b, bold) { return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + a + '</td><td style="text-align:right">' + b + '</td></tr>'; };
-  return '<div style="max-width:300px;font-family:monospace;font-size:13px"><h3 style="text-align:center;margin:0">' + esc(v.business) + '</h3><p style="text-align:center;margin:4px 0">' + (v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(String(v.sold_at).slice(0, 16)) + '<br>Served by ' + esc(v.by) + (v.customer ? '<br>Customer: ' + esc(v.customer) : '') + (v.status === 'VOID' ? '<br><b>CANCELLED</b>' : '') + '</p>' +
+  return '<div style="max-width:300px;font-family:monospace;font-size:13px">' + rcpLogoHtml() + '<h3 style="text-align:center;margin:0">' + esc(v.business) + '</h3><p style="text-align:center;margin:4px 0">' + (v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(String(v.sold_at).slice(0, 16)) + '<br>Served by ' + esc(v.by) + (v.customer ? '<br>Customer: ' + esc(v.customer) : '') + (v.status === 'VOID' ? '<br><b>CANCELLED</b>' : '') + '</p>' +
     '<table style="width:100%;border-collapse:collapse;border-top:1px dashed #000;border-bottom:1px dashed #000">' + rows + '</table><table style="width:100%">' +
     (v.discount ? ln('Subtotal', num(Math.abs(v.subtotal))) + ln('Discount', '-' + num(Math.abs(v.discount))) : '') + ln('TOTAL ' + esc(v.currency), num(Math.abs(v.total)), 1) +
     (v.kind === 'SALE' ? ln('Paid (' + esc(v.method) + ')', num(v.paid)) + (v.total - v.paid > 0 ? ln('Balance on credit', num(v.total - v.paid), 1) : '') : ln(v.method === 'CREDIT' ? 'Taken off customer account' : 'Refunded in cash', num(Math.abs(v.total)))) +
@@ -2716,7 +2775,7 @@ function shopReceiptHtml(v) {
 function shopPrintReceipt(v) { $('#printArea').innerHTML = shopReceiptHtml(v); window.print(); }
 async function shopShowReceipt(id, title, extraButtons) {
   var v = await call('shopSale', id);
-  return modal(title || 'Receipt ' + v.receipt_no, shopReceiptHtml(v), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1]].concat(extraButtons || []), true);
+  return modal(title || 'Receipt ' + v.receipt_no, shopReceiptHtml(v), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1], ['Send as picture', function () { shopSharePicture(v); return false; }, '', 1]].concat(extraButtons || []), true);
 }
 
 // ---------- the till ----------
@@ -2807,7 +2866,7 @@ async function shopSaleDetail(id, again) {
     btns.push(['Return items', function (m, close) { close(); shopReturnDialog(v, again); return false; }, '', 1]);
     btns.push(['Cancel sale', function (m, close) { close(); ask('Cancel sale ' + v.receipt_no, [['r', 'Reason (required)', 'text']], function (g) { return call('shopVoid', v.id, g('r')).then(function () { toast('Sale cancelled, stock put back.'); again(); }); }, 'Cancel the sale'); return false; }, 'danger', 1]);
   }
-  modal('Receipt ' + v.receipt_no, shopReceiptHtml(v) + (v.void_reason ? '<p class="err">Cancelled by ' + esc(v.voided_by) + ': ' + esc(v.void_reason) + '</p>' : '') + (v.kind === 'RETURN' && v.note ? '<p class="hint">Reason: ' + esc(v.note) + '</p>' : ''), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1]].concat(btns), true);
+  modal('Receipt ' + v.receipt_no, shopReceiptHtml(v) + (v.void_reason ? '<p class="err">Cancelled by ' + esc(v.voided_by) + ': ' + esc(v.void_reason) + '</p>' : '') + (v.kind === 'RETURN' && v.note ? '<p class="hint">Reason: ' + esc(v.note) + '</p>' : ''), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1], ['Send as picture', function () { shopSharePicture(v); return false; }, '', 1]].concat(btns), true);
 }
 function shopReturnDialog(v, again) {
   var rows = v.lines.map(function (l) { var left = Math.round((l.qty - l.returned) * 1000) / 1000; return '<tr><td>' + esc(l.name) + '</td><td class="n">' + shopQ(left) + '</td><td class="n"><input type="number" min="0" max="' + left + '" step="any" data-l="' + l.id + '" style="width:80px" ' + (left <= 0 ? 'disabled' : '') + '></td></tr>'; }).join('');
@@ -3190,13 +3249,36 @@ shopReceiptHtml = function (v) {
   if (!IS_PHARMA()) return _shopReceiptHtml0(v);
   var rows = v.lines.map(function (l) { return '<tr><td>' + esc(l.name) + '<br><small>' + shopQ(l.qty) + ' x ' + num(l.unit_price) + (l.batches ? ' - batch ' + esc(l.batches) : '') + '</small></td><td style="text-align:right;vertical-align:bottom">' + num(l.line_total) + '</td></tr>'; }).join('');
   var ln = function (a, b, bold) { return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + a + '</td><td style="text-align:right">' + b + '</td></tr>'; }, ins = Math.abs(v.insurer_amount || 0), own = Math.abs(v.total) - ins;
-  return '<div style="max-width:320px;font-family:monospace;font-size:13px"><div style="text-align:center">' + docHead() + '</div><p style="text-align:center;margin:4px 0">' + (v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(String(v.sold_at).slice(0, 16)) + '<br>Served by ' + esc(v.by) + (v.status === 'VOID' ? '<br><b>CANCELLED</b>' : '') + '</p>' +
+  return '<div style="max-width:320px;font-family:monospace;font-size:13px">' + rcpLogoHtml() + '<div style="text-align:center">' + docHead() + '</div><p style="text-align:center;margin:4px 0">' + (v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(String(v.sold_at).slice(0, 16)) + '<br>Served by ' + esc(v.by) + (v.status === 'VOID' ? '<br><b>CANCELLED</b>' : '') + '</p>' +
     (v.patient ? '<p style="margin:4px 0">Patient: <b>' + esc(v.patient) + '</b>' + (v.insurer ? '<br>' + esc(v.insurer) + ' member no. ' + esc(v.member_no) : '') + '</p>' : '') + (v.rx ? '<p style="margin:4px 0">Prescribed by ' + esc(v.rx.prescriber) + (v.rx.prescriber_reg ? ' (' + esc(v.rx.prescriber_reg) + ')' : '') + (v.rx.rx_no ? '<br>Prescription no. ' + esc(v.rx.rx_no) : '') + '<br>Date ' + esc(v.rx.rx_date) + (v.rx.facility ? ' - ' + esc(v.rx.facility) : '') + '</p>' : '') + (v.customer ? '<p style="margin:4px 0">Customer: ' + esc(v.customer) + '</p>' : '') +
     '<table style="width:100%;border-collapse:collapse;border-top:1px dashed #000;border-bottom:1px dashed #000">' + rows + '</table><table style="width:100%">' +
     (v.discount ? ln('Subtotal', num(Math.abs(v.subtotal))) + ln('Discount', '-' + num(Math.abs(v.discount))) : '') + ln('TOTAL ' + esc(v.currency), num(Math.abs(v.total)), 1) +
     (ins ? ln(esc(v.insurer || 'Insurer') + (v.kind === 'RETURN' ? ' gives back' : ' pays'), num(ins)) + ln('Patient ' + (v.kind === 'RETURN' ? 'gets back' : 'pays'), num(own), 1) : '') +
     (v.kind === 'SALE' ? ln('Paid (' + esc(v.method) + ')', num(v.paid)) + (own - v.paid > 0 ? ln('Balance on credit', num(own - v.paid), 1) : '') : ln(v.method === 'CREDIT' ? 'Taken off customer account' : 'Refunded in cash', num(Math.abs(v.paid) || own))) +
     '</table><p style="text-align:center;margin-top:10px">' + esc((SET.receipt && SET.receipt.receipt_footer) || 'Thank you! Keep medicines away from children.') + '</p></div>';
+};
+
+/** Pharmacy receipt as a picture: same content as the pharmacy receipt above (company header, patient, prescriber, batches, insurer split). */
+var _shopReceiptItems0 = shopReceiptItems;
+shopReceiptItems = function (v) {
+  if (!IS_PHARMA()) return _shopReceiptItems0(v);
+  var R = (SET && SET.receipt) || {}, name = R.receipt_name || (SET && SET.hotel_name) || v.business || '', T = function (t, o) { o = o || {}; return { k: 'text', t: t, b: o.b, s: o.s, c: o.c == null ? 1 : o.c }; }, it = [], ins = Math.abs(v.insurer_amount || 0), own = Math.abs(v.total) - ins;
+  var sub = [R.receipt_address, R.receipt_phone ? 'Tel: ' + R.receipt_phone : '', R.receipt_tin ? 'TIN: ' + R.receipt_tin : ''].filter(function (x) { return x; }).join(' - ');
+  it.push(T(name, { b: 1, s: 22 })); if (sub) it.push(T(sub, { s: 14 })); if (R.receipt_lines) it.push(T(String(R.receipt_lines).split('\n').join(' - '), { b: 1, s: 14 }));
+  it.push({ k: 'gap', h: 6 }, T((v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + v.receipt_no, { b: 1 }), T(String(v.sold_at).slice(0, 16)), T('Served by ' + v.by)); if (v.status === 'VOID') it.push(T('CANCELLED', { b: 1 }));
+  if (v.patient) { it.push({ k: 'gap', h: 4 }, T('Patient: ' + v.patient, { c: 0, b: 1 })); if (v.insurer) it.push(T(v.insurer + ' member no. ' + v.member_no, { c: 0 })); }
+  if (v.rx) it.push(T('Prescribed by ' + v.rx.prescriber + (v.rx.prescriber_reg ? ' (' + v.rx.prescriber_reg + ')' : '') + (v.rx.rx_no ? ' - Prescription no. ' + v.rx.rx_no : '') + ' - Date ' + v.rx.rx_date + (v.rx.facility ? ' - ' + v.rx.facility : ''), { c: 0, s: 14 }));
+  if (v.customer) it.push(T('Customer: ' + v.customer, { c: 0 }));
+  it.push({ k: 'rule' });
+  v.lines.forEach(function (l) { it.push({ k: 'row', l: l.name, r: num(l.line_total) }, { k: 'text', t: shopQ(l.qty) + ' x ' + num(l.unit_price) + (l.batches ? ' - batch ' + l.batches : ''), s: 13, c: 0 }); });
+  it.push({ k: 'rule' });
+  if (v.discount) it.push({ k: 'row', l: 'Subtotal', r: num(Math.abs(v.subtotal)) }, { k: 'row', l: 'Discount', r: '-' + num(Math.abs(v.discount)) });
+  it.push({ k: 'row', l: 'TOTAL ' + v.currency, r: num(Math.abs(v.total)), b: 1 });
+  if (ins) it.push({ k: 'row', l: (v.insurer || 'Insurer') + (v.kind === 'RETURN' ? ' gives back' : ' pays'), r: num(ins) }, { k: 'row', l: 'Patient ' + (v.kind === 'RETURN' ? 'gets back' : 'pays'), r: num(own), b: 1 });
+  if (v.kind === 'SALE') { it.push({ k: 'row', l: 'Paid (' + v.method + ')', r: num(v.paid) }); if (own - v.paid > 0) it.push({ k: 'row', l: 'Balance on credit', r: num(own - v.paid), b: 1 }); }
+  else it.push({ k: 'row', l: v.method === 'CREDIT' ? 'Taken off customer account' : 'Refunded in cash', r: num(Math.abs(v.paid) || own) });
+  it.push({ k: 'gap', h: 8 }, T((SET.receipt && SET.receipt.receipt_footer) || 'Thank you! Keep medicines away from children.'));
+  return it;
 };
 
 // ---------- the till ----------
@@ -3442,7 +3524,7 @@ function stuHead() {
 }
 function stuReceiptHtml(v) {
   var ln = function (a, b, bold) { return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + a + '</td><td style="text-align:right">' + b + '</td></tr>'; }, refund = v.kind === 'REFUND';
-  return '<div style="max-width:320px;font-family:monospace;font-size:13px"><div style="text-align:center">' + stuHead() + '</div><p style="text-align:center;margin:4px 0">' + (refund ? 'REFUND ' : v.kind === 'DEPOSIT' ? 'DEPOSIT RECEIPT ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(v.at) + '</p><table style="width:100%;border-top:1px dashed #000;border-bottom:1px dashed #000">' + ln('Client', esc(v.client)) + ln('Booking', esc(v.ref)) + ln('For', esc(v.title)) + ln('Shoot date', esc(v.shoot_date) + (v.start_time ? ' ' + esc(v.start_time) : '')) + ln('Pictures taken', v.photos_count ? num(v.photos_count) : 'not yet') + ln('Photographer' + ((v.photographers || []).length > 1 ? 's' : ''), esc((v.photographers || []).join(', ') || v.photographer || '-')) + ln('Pictures ready by', esc(v.due_date || '-')) + ln(refund ? 'Refunded by' : 'Paid by', esc(stuMethod(v.method))) + ln('Served by', esc(v.by)) + '</table><table style="width:100%">' + ln('Booking total', num(v.total)) + ln('Paid so far', num(v.paid_so_far)) + ln((refund ? 'REFUNDED ' : 'AMOUNT ') + esc(v.currency), num(Math.abs(v.amount)), 1) + ln('BALANCE LEFT', num(v.balance_after), 1) + '</table>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '<p style="text-align:center;margin-top:10px">Thank you!</p><p style="text-align:center;font-weight:700;letter-spacing:1px;border-top:1px dashed #000;padding-top:6px;margin-top:8px">UNOFFICIAL INVOICE</p></div>';
+  return '<div style="max-width:320px;font-family:monospace;font-size:13px">' + rcpLogoHtml() + '<div style="text-align:center">' + stuHead() + '</div><p style="text-align:center;margin:4px 0">' + (refund ? 'REFUND ' : v.kind === 'DEPOSIT' ? 'DEPOSIT RECEIPT ' : 'RECEIPT ') + esc(v.receipt_no) + '<br>' + esc(v.at) + '</p><table style="width:100%;border-top:1px dashed #000;border-bottom:1px dashed #000">' + ln('Client', esc(v.client)) + ln('Booking', esc(v.ref)) + ln('For', esc(v.title)) + ln('Shoot date', esc(v.shoot_date) + (v.start_time ? ' ' + esc(v.start_time) : '')) + ln('Pictures taken', v.photos_count ? num(v.photos_count) : 'not yet') + ln('Photographer' + ((v.photographers || []).length > 1 ? 's' : ''), esc((v.photographers || []).join(', ') || v.photographer || '-')) + ln('Pictures ready by', esc(v.due_date || '-')) + ln(refund ? 'Refunded by' : 'Paid by', esc(stuMethod(v.method))) + ln('Served by', esc(v.by)) + '</table><table style="width:100%">' + ln('Booking total', num(v.total)) + ln('Paid so far', num(v.paid_so_far)) + ln((refund ? 'REFUNDED ' : 'AMOUNT ') + esc(v.currency), num(Math.abs(v.amount)), 1) + ln('BALANCE LEFT', num(v.balance_after), 1) + '</table>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '<p style="text-align:center;margin-top:10px">Thank you!</p><p style="text-align:center;font-weight:700;letter-spacing:1px;border-top:1px dashed #000;padding-top:6px;margin-top:8px">UNOFFICIAL INVOICE</p></div>';
 }
 /** The receipt as a WhatsApp message: company block on top (name, address, phone, TIN), the details, and UNOFFICIAL INVOICE at the bottom. */
 function stuReceiptText(v) {
@@ -3455,11 +3537,25 @@ function stuReceiptText(v) {
   rows.push('Pictures ready on: ' + (v.due_date || '-'), '', 'Booking total: ' + m(v.total), 'Paid so far: ' + m(v.paid_so_far), '*' + (refund ? 'Refunded now: ' : 'This payment: ') + m(Math.abs(v.amount)) + ' (' + stuMethod(v.method) + ')*', '*Balance left: ' + m(v.balance_after) + '*', '', 'Thank you!', '', 'UNOFFICIAL INVOICE');
   return head.join('\n') + '\n' + '----------------------' + '\n' + rows.join('\n');
 }
+/** The same receipt as stuReceiptHtml, as drawing items for the picture. */
+function stuReceiptItems(v) {
+  var R = (SET && SET.receipt) || {}, name = R.receipt_name || (SET && SET.hotel_name) || v.business || '', refund = v.kind === 'REFUND', it = [], T = function (t, o) { o = o || {}; return { k: 'text', t: t, b: o.b, s: o.s, c: o.c == null ? 1 : o.c }; }, row = function (l, r, b) { return { k: 'row', l: l, r: String(r), b: b }; };
+  var l2 = [R.receipt_tin ? 'TIN: ' + R.receipt_tin : '', R.receipt_phone ? 'Tel: ' + R.receipt_phone : ''].filter(function (x) { return x; }).join('   ');
+  it.push(T(name, { b: 1, s: 22 })); if (R.receipt_address) it.push(T(R.receipt_address)); if (l2) it.push(T(l2, { b: 1 })); if (R.receipt_lines) it.push(T(String(R.receipt_lines).split('\n').join(' - '), { s: 14 }));
+  it.push({ k: 'gap', h: 6 }, T((refund ? 'REFUND ' : v.kind === 'DEPOSIT' ? 'DEPOSIT RECEIPT ' : 'RECEIPT ') + v.receipt_no, { b: 1 }), T(String(v.at || '')), { k: 'rule' });
+  var ph = (v.photographers || []).length ? v.photographers : (v.photographer ? [v.photographer] : []);
+  it.push(row('Client', v.client), row('Booking', v.ref), row('For', v.title), row('Shoot date', (v.shoot_date || '') + (v.start_time ? ' ' + v.start_time : '')), row('Pictures taken', v.photos_count ? num(v.photos_count) : 'not yet'), row('Photographer' + (ph.length > 1 ? 's' : ''), ph.join(', ') || '-'), row('Pictures ready by', v.due_date || '-'), row(refund ? 'Refunded by' : 'Paid by', stuMethod(v.method)), row('Served by', v.by), { k: 'rule' });
+  it.push(row('Booking total', num(v.total)), row('Paid so far', num(v.paid_so_far)), row((refund ? 'REFUNDED ' : 'AMOUNT ') + v.currency, num(Math.abs(v.amount)), 1), row('BALANCE LEFT', num(v.balance_after), 1));
+  if (v.note) it.push({ k: 'gap', h: 6 }, T(v.note, { c: 0, s: 14 }));
+  it.push({ k: 'gap', h: 8 }, T('Thank you!'), { k: 'rule' }, T('UNOFFICIAL INVOICE', { b: 1 }));
+  return it;
+}
+function stuSendPicture(v) { return rcpShare(stuReceiptItems(v), 'receipt-' + String(v.receipt_no).replace(/[^A-Za-z0-9_-]/g, '') + '.png', 'Receipt ' + v.receipt_no + ' - ' + (v.business || (SET && SET.hotel_name) || ''), stuPhone(v.phone)); }
 function stuSendReceipt(v) {
   var d = stuPhone(v.phone); if (!d) { toast('This client has no phone number. Add it on the client page first.', true); return; }
   window.open('https://wa.me/' + d + '?text=' + encodeURIComponent(stuReceiptText(v)), '_blank', 'noopener');
 }
-function stuShowReceipt(id) { return call('studioReceipt', id).then(function (v) { modal('Receipt ' + v.receipt_no, stuReceiptHtml(v), [['Close'], ['Print', function () { stuPrint(stuReceiptHtml(v)); return false; }, '', 1], ['Send to client on WhatsApp', function () { stuSendReceipt(v); return false; }, 'primary', 1]]); }); }
+function stuShowReceipt(id) { return call('studioReceipt', id).then(function (v) { modal('Receipt ' + v.receipt_no, stuReceiptHtml(v), [['Close'], ['Print', function () { stuPrint(stuReceiptHtml(v)); return false; }, '', 1], ['Send as picture', function () { stuSendPicture(v); return false; }, 'primary', 1], ['Send as WhatsApp text', function () { stuSendReceipt(v); return false; }, '', 1]]); }); }
 
 // ---------- one booking: everything about it, and the buttons that move it forward ----------
 function stuOpen(id, after) {
