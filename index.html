@@ -2736,17 +2736,22 @@ async function rcpBlob(items) {
   return new Promise(function (res, rej) { c.toBlob(function (b) { b ? res(b) : rej(new Error('The picture could not be made.')); }, 'image/png'); });
 }
 /** Phone: opens the share sheet with the picture (WhatsApp is in it). Computer: copies the picture and saves it, then offers to open the WhatsApp chat. */
-async function rcpShare(items, name, text, phone) {
-  var blob; try { blob = await rcpBlob(items); } catch (e) { toast('The picture could not be made.', true); return; }
+async function rcpShare(items, name, text, phone, pre) {
+  var canFiles = false; try { canFiles = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], name, { type: 'image/png' })] })); } catch (e) { canFiles = false; }
+  var w = (!canFiles && phone) ? window.open('about:blank', '_blank') : null;      // opened by the click itself, so the browser allows it
+  var blob; try { blob = await (pre || rcpBlob(items)); } catch (e) { if (w) { try { w.close(); } catch (x) { } } toast('The picture could not be made.', true); return; }
   var file = new File([blob], name, { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  if (canFiles) {
     try { await navigator.share({ files: [file], title: text, text: text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   var copied = false; try { if (navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); copied = true; } } catch (e) { copied = false; }
   var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-  var btns = [['Close']]; if (phone) btns.push(['Open WhatsApp chat', function () { window.open('https://wa.me/' + phone, '_blank', 'noopener'); return false; }, 'primary', 1]);
-  modal('Receipt picture ready', '<p>The picture was saved as <b>' + esc(name) + '</b>' + (copied ? ' and copied.' : '.') + '</p><p>' + (phone ? 'Press <b>Open WhatsApp chat</b>, then ' : 'In WhatsApp, ') + (copied ? 'paste it with <b>Ctrl+V</b> (or attach the saved file)' : 'attach the saved file') + ' and press Send.</p>', btns, true);
+  var opened = false; if (w && !w.closed) { try { w.location.href = 'https://wa.me/' + phone; opened = true; } catch (e) { opened = false; } }
+  var btns = [['Close']]; if (phone && !opened) btns.push(['Open WhatsApp chat', function () { window.open('https://wa.me/' + phone, '_blank', 'noopener'); return false; }, 'primary', 1]);
+  modal('Receipt picture ready', '<p>The picture was saved as <b>' + esc(name) + '</b>' + (copied ? ' and copied.' : '.') + '</p><p>' + (opened ? 'The client\'s WhatsApp chat was opened in a new tab. Click in the message box, ' : phone ? 'Press <b>Open WhatsApp chat</b>, then ' : 'In WhatsApp, ') + (copied ? 'paste the picture with <b>Ctrl+V</b> (or attach the saved file)' : 'attach the saved file') + ' and press Send.</p>', btns, true);
 }
+/** Starts drawing the receipt picture as soon as the receipt opens, so the Send button answers at once (phones need the share to start straight from the tap). */
+function rcpPre(v, itemsFn) { try { v._pic = rcpBlob(itemsFn(v)); v._pic.catch(function () { }); } catch (e) { v._pic = null; } return v; }
 function shopReceiptItems(v) {
   var T = function (t, o) { o = o || {}; return { k: 'text', t: t, b: o.b, s: o.s, c: o.c == null ? 1 : o.c }; }, sign = v.kind === 'RETURN' ? -1 : 1, it = [];
   it.push(T(v.business, { b: 1, s: 22 }), T((v.kind === 'RETURN' ? 'RETURN NOTE ' : 'RECEIPT ') + v.receipt_no, { b: 1 }), T(String(v.sold_at).slice(0, 16)), T('Served by ' + v.by));
@@ -2761,7 +2766,7 @@ function shopReceiptItems(v) {
   it.push({ k: 'gap', h: 6 }, T('Thank you!'));
   return it;
 }
-function shopSharePicture(v) { return rcpShare(shopReceiptItems(v), 'receipt-' + String(v.receipt_no).replace(/[^A-Za-z0-9_-]/g, '') + '.png', 'Receipt ' + v.receipt_no + ' - ' + v.business, ''); }
+function shopSharePicture(v) { return rcpShare(shopReceiptItems(v), 'receipt-' + String(v.receipt_no).replace(/[^A-Za-z0-9_-]/g, '') + '.png', 'Receipt ' + v.receipt_no + ' - ' + v.business, '', v._pic); }
 
 function shopReceiptHtml(v) {
   var rows = v.lines.map(function (l) { return '<tr><td>' + esc(l.name) + '<br><small>' + shopQ(l.qty) + ' x ' + num(l.unit_price) + '</small></td><td style="text-align:right;vertical-align:bottom">' + num(l.line_total) + '</td></tr>'; }).join('');
@@ -2774,8 +2779,8 @@ function shopReceiptHtml(v) {
 }
 function shopPrintReceipt(v) { $('#printArea').innerHTML = shopReceiptHtml(v); window.print(); }
 async function shopShowReceipt(id, title, extraButtons) {
-  var v = await call('shopSale', id);
-  return modal(title || 'Receipt ' + v.receipt_no, shopReceiptHtml(v), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1], ['Send as picture', function () { shopSharePicture(v); return false; }, '', 1]].concat(extraButtons || []), true);
+  var v = await call('shopSale', id); rcpPre(v, shopReceiptItems);
+  return modal(title || 'Receipt ' + v.receipt_no, shopReceiptHtml(v), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1], ['Send receipt picture', function () { shopSharePicture(v); return false; }, '', 1]].concat(extraButtons || []), true);
 }
 
 // ---------- the till ----------
@@ -2866,7 +2871,7 @@ async function shopSaleDetail(id, again) {
     btns.push(['Return items', function (m, close) { close(); shopReturnDialog(v, again); return false; }, '', 1]);
     btns.push(['Cancel sale', function (m, close) { close(); ask('Cancel sale ' + v.receipt_no, [['r', 'Reason (required)', 'text']], function (g) { return call('shopVoid', v.id, g('r')).then(function () { toast('Sale cancelled, stock put back.'); again(); }); }, 'Cancel the sale'); return false; }, 'danger', 1]);
   }
-  modal('Receipt ' + v.receipt_no, shopReceiptHtml(v) + (v.void_reason ? '<p class="err">Cancelled by ' + esc(v.voided_by) + ': ' + esc(v.void_reason) + '</p>' : '') + (v.kind === 'RETURN' && v.note ? '<p class="hint">Reason: ' + esc(v.note) + '</p>' : ''), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1], ['Send as picture', function () { shopSharePicture(v); return false; }, '', 1]].concat(btns), true);
+  modal('Receipt ' + v.receipt_no, shopReceiptHtml(v) + (v.void_reason ? '<p class="err">Cancelled by ' + esc(v.voided_by) + ': ' + esc(v.void_reason) + '</p>' : '') + (v.kind === 'RETURN' && v.note ? '<p class="hint">Reason: ' + esc(v.note) + '</p>' : ''), [['Close'], ['Print', function () { shopPrintReceipt(v); return false; }, 'primary', 1], ['Send receipt picture', function () { shopSharePicture(v); return false; }, '', 1]].concat(btns), true);
 }
 function shopReturnDialog(v, again) {
   var rows = v.lines.map(function (l) { var left = Math.round((l.qty - l.returned) * 1000) / 1000; return '<tr><td>' + esc(l.name) + '</td><td class="n">' + shopQ(left) + '</td><td class="n"><input type="number" min="0" max="' + left + '" step="any" data-l="' + l.id + '" style="width:80px" ' + (left <= 0 ? 'disabled' : '') + '></td></tr>'; }).join('');
@@ -3550,12 +3555,12 @@ function stuReceiptItems(v) {
   it.push({ k: 'gap', h: 8 }, T('Thank you!'), { k: 'rule' }, T('UNOFFICIAL INVOICE', { b: 1 }));
   return it;
 }
-function stuSendPicture(v) { return rcpShare(stuReceiptItems(v), 'receipt-' + String(v.receipt_no).replace(/[^A-Za-z0-9_-]/g, '') + '.png', 'Receipt ' + v.receipt_no + ' - ' + (v.business || (SET && SET.hotel_name) || ''), stuPhone(v.phone)); }
+function stuSendPicture(v) { return rcpShare(stuReceiptItems(v), 'receipt-' + String(v.receipt_no).replace(/[^A-Za-z0-9_-]/g, '') + '.png', 'Receipt ' + v.receipt_no + ' - ' + (v.business || (SET && SET.hotel_name) || ''), stuPhone(v.phone), v._pic); }
 function stuSendReceipt(v) {
   var d = stuPhone(v.phone); if (!d) { toast('This client has no phone number. Add it on the client page first.', true); return; }
   window.open('https://wa.me/' + d + '?text=' + encodeURIComponent(stuReceiptText(v)), '_blank', 'noopener');
 }
-function stuShowReceipt(id) { return call('studioReceipt', id).then(function (v) { modal('Receipt ' + v.receipt_no, stuReceiptHtml(v), [['Close'], ['Print', function () { stuPrint(stuReceiptHtml(v)); return false; }, '', 1], ['Send as picture', function () { stuSendPicture(v); return false; }, 'primary', 1], ['Send as WhatsApp text', function () { stuSendReceipt(v); return false; }, '', 1]]); }); }
+function stuShowReceipt(id) { return call('studioReceipt', id).then(function (v) { rcpPre(v, stuReceiptItems); modal('Receipt ' + v.receipt_no, stuReceiptHtml(v), [['Close'], ['Print', function () { stuPrint(stuReceiptHtml(v)); return false; }, '', 1], ['Send receipt picture to client', function () { stuSendPicture(v); return false; }, 'primary', 1], ['Send as text only', function () { stuSendReceipt(v); return false; }, '', 1]]); }); }
 
 // ---------- one booking: everything about it, and the buttons that move it forward ----------
 function stuOpen(id, after) {
