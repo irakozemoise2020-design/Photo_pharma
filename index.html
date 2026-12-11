@@ -16,7 +16,7 @@ body{font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);co
 button,input,select,textarea{font:inherit;color:inherit}
 .shell{display:flex;flex-direction:column;height:100vh}
 header{background:linear-gradient(90deg,var(--navy),var(--navy2));color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header h1{margin:0;font-size:18px}header h1 .hlogo{height:30px;width:auto;vertical-align:middle;margin-right:8px;background:#fff;border-radius:8px;padding:2px 4px}.brandlogo{text-align:center;margin-bottom:6px}.brandlogo b{display:block;letter-spacing:4px;font-size:20px;color:#15803d;margin-top:2px}header small{opacity:.8}
+header h1{margin:0;font-size:18px}header h1 .hlogo{height:30px;width:auto;vertical-align:middle;margin-right:8px;background:#fff;border-radius:8px;padding:2px 4px}header small{opacity:.8}
 .main{display:flex;flex:1;min-height:0}
 nav{width:210px;background:var(--card);border-right:1px solid var(--line);padding:10px 8px;overflow:auto;flex:none}
 nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:8px;cursor:pointer;color:var(--text);margin-bottom:2px}
@@ -264,9 +264,7 @@ function applyBiz(type, name) {
   applyBrand(type, name);
 }
 /** Every business except the hotel is "ISHAMI" with the leaf logo: window title, installed-app name and icon. (Reinstall the app on the phone/computer once to see the new name and icon.) */
-var BRAND = (function () { var i = { app: 'ISHAMI', short: 'ISHAMI', icon: 'ishami', apple: 'apple-touch-icon-ishami.png', logo: 'ishami-logo.png' }; return { studio: i, pharmacy: i, shop: i, rental: i, hotel: { app: 'Hotel', full: 'Hotel Management', short: 'Hotel', icon: 'icon', apple: 'apple-touch-icon.png' } }; })();
-/** The ISHAMI leaf logo (with the name under it) for the sign-in screens; nothing for the hotel. */
-function brandLogo(type, h) { var b = BRAND[type || 'studio']; return b && b.logo ? '<div class="brandlogo"><img src="' + b.logo + '" alt="' + b.app + '" style="height:' + (h || 72) + 'px"><b>' + b.app + '</b></div>' : ''; }
+var BRAND = (function () { var i = { app: 'ISHAMI', short: 'ISHAMI', icon: 'ishami', apple: 'apple-touch-icon-ishami.png' }; return { studio: i, pharmacy: i, shop: i, rental: i, hotel: { app: 'Hotel', full: 'Hotel Management', short: 'Hotel', icon: 'icon', apple: 'apple-touch-icon.png' } }; })();
 function applyBrand(type, name) {
   var b = BRAND[type]; if (!b) return;
   try {
@@ -292,7 +290,7 @@ function draw() {
   if (SET && SET.business_type) applyBiz(SET.business_type, SET.hotel_name);
   var pages = navPages();
   if (!PAGE || !(pages.some(function (p) { return p[0] === PAGE; }) || (PAGE === 'messages' && has('MESSAGES')))) PAGE = pages.length ? pages[0][0] : 'dashboard';
-  app.innerHTML = '<div class="shell"><header><div><h1>' + ((BRAND[SET.business_type] || {}).logo ? '<img class="hlogo" src="' + BRAND[SET.business_type].logo + '" alt="">' : '') + esc(SET.hotel_name) + '</h1><small>' + esc(TODAY) + ' - <b>' + esc((BIZ_LOOK[SET.business_type] || ['Hotel'])[0]) + '</b></small></div><div><span>' + esc(ME.name) + ' (' + esc(ME.role.toLowerCase()) + ')</span> ' + (has('MESSAGES') ? '<button class="btn small" id="chatBtn" title="Messages between departments">&#128172; Messages <span id="chatDot"></span></button>' : '') + bellButton() + ' <button class="btn small" id="pw">Password</button> <button class="btn small" id="out">Sign out</button></div></header><div class="main"><nav id="nav"></nav><div class="page" id="page"></div></div></div>';
+  app.innerHTML = '<div class="shell"><header><div><h1>' + (SET.logo ? '<img class="hlogo" src="' + esc(SET.logo) + '" alt="">' : '') + esc(SET.hotel_name) + '</h1><small>' + esc(TODAY) + ' - <b>' + esc((BIZ_LOOK[SET.business_type] || ['Hotel'])[0]) + '</b></small></div><div><span>' + esc(ME.name) + ' (' + esc(ME.role.toLowerCase()) + ')</span> ' + (has('MESSAGES') ? '<button class="btn small" id="chatBtn" title="Messages between departments">&#128172; Messages <span id="chatDot"></span></button>' : '') + bellButton() + ' <button class="btn small" id="pw">Password</button> <button class="btn small" id="out">Sign out</button></div></header><div class="main"><nav id="nav"></nav><div class="page" id="page"></div></div></div>';
   $('#nav').innerHTML = pages.map(function (p) { return '<button data-p="' + p[0] + '" class="' + (p[0] === PAGE ? 'on' : '') + '">' + p[1] + '</button>'; }).join('');
   $('#nav').onclick = function (e) { var b = e.target.closest('button'); if (b) { PAGE = b.dataset.p; draw(); } };
   $('#out').onclick = function () { signOut(); };
@@ -408,7 +406,7 @@ function navPages() {
 }
 function signOut(expired) { TOKEN = null; bellClose(); BELL_N = null; clearTimeout(BELL_TIMER); try { sessionStorage.removeItem('hotel_token'); } catch (e) {} if (expired) toast('Please sign in again.', true); draw(); }
 function drawSetup(app) {
-  app.innerHTML = '<div class="login">' + brandLogo() + '<h2 style="margin-top:0">Welcome - first time setup</h2><p class="hint">Create the administrator account. You can add the other staff afterwards.</p><label>Hotel name<input id="h"></label><label>Your full name<input id="n"></label><label>Username<input id="u" autocomplete="username"></label><label>Password (8 or more characters)<input id="p" type="password" autocomplete="new-password"></label><button class="btn primary" id="go" style="width:100%">Create and continue</button></div>';
+  app.innerHTML = '<div class="login"><h2 style="margin-top:0">Welcome - first time setup</h2><p class="hint">Create the administrator account. You can add the other staff afterwards.</p><label>Hotel name<input id="h"></label><label>Your full name<input id="n"></label><label>Username<input id="u" autocomplete="username"></label><label>Password (8 or more characters)<input id="p" type="password" autocomplete="new-password"></label><button class="btn primary" id="go" style="width:100%">Create and continue</button></div>';
   $('#go').onclick = async function () {
     var r = await server('setupFirstAdmin', [$('#u').value, $('#n').value, $('#p').value, $('#h').value]);
     if (!r.ok) return toast(r.error, true);
@@ -416,7 +414,7 @@ function drawSetup(app) {
   };
 }
 function drawLogin(app) {
-  app.innerHTML = '<div class="login">' + brandLogo() + '<h2 style="margin-top:0">Sign in</h2><label>Business code<input id="bc" autocomplete="off" autocapitalize="off" value="" placeholder="given by your provider"></label><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><button class="btn primary" id="go" style="width:100%">Sign in</button></div>';
+  app.innerHTML = '<div class="login"><h2 style="margin-top:0">Sign in</h2><label>Business code<input id="bc" autocomplete="off" autocapitalize="off" value="" placeholder="given by your provider"></label><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><button class="btn primary" id="go" style="width:100%">Sign in</button></div>';
   var go = async function () {
     var b = $('#go'); b.disabled = true;
     try {
@@ -2616,6 +2614,27 @@ async function adminSettings(el, body) {
     var shs = await call('shopSettings');
     body.insertAdjacentHTML('afterbegin', '<div class="card"><h3>Selling</h3><label><input type="checkbox" id="neg"' + (shs.allow_negative ? ' checked' : '') + '> Allow selling a product even when the system shows none in stock</label><div class="f" style="max-width:480px"><label>Usual markup % over cost</label><input id="dmk" type="number" min="0" value="' + (shs.default_markup || '') + '"></div><p class="hint">The usual markup is suggested when you add products or record purchases, to work out selling prices. Leave the box above off to stop sales of items that are not in stock. Turn it on only if you do not keep your stock up to date.</p><p><button class="btn primary" id="svn">Save</button></p></div>');
     $('#svn', body).onclick = function () { act(call('shopSaveSettings', { allow_negative: $('#neg', body).checked, default_markup: $('#dmk', body).value }).then(function () { toast('Saved.'); })); };
+  }
+  if (true) {
+    body.insertAdjacentHTML('afterbegin', '<div class="card"><h3>Your logo</h3><p class="hint">Shown at the top of the screen, next to your business name. A square or wide picture works best (PNG or JPG). It is made small automatically.</p><div class="bar">' + (SET.logo ? '<img src="' + esc(SET.logo) + '" alt="logo" style="height:56px;border:1px solid #e5e7eb;border-radius:8px;padding:3px;background:#fff">' : '<span class="hint">No logo yet.</span>') + '<input type="file" id="lgf" accept="image/png,image/jpeg,image/webp" style="max-width:260px">' + (SET.logo ? '<button class="btn danger" id="lgr">Remove logo</button>' : '') + '</div></div>');
+    var lgSaved = async function (r) { SET = await call('settings'); var h = document.querySelector('header h1'), old = h && h.querySelector('img.hlogo'); if (old) old.remove(); if (h && SET.logo) { var im = document.createElement('img'); im.className = 'hlogo'; im.alt = ''; im.src = SET.logo; h.insertBefore(im, h.firstChild); } toast(r); adminSettings(el, body); };
+    $('#lgf', body).onchange = function () {
+      var f = this.files[0]; if (!f) return; if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast('Choose a PNG or JPG picture.', true); return; }
+      var rd = new FileReader(); rd.onerror = function () { toast('The picture could not be read.', true); };
+      rd.onload = function () { var im = new Image(); im.onerror = function () { toast('This picture cannot be opened.', true); }; im.onload = function () {
+        var out = '', side = 200;
+        while (side >= 80 && !out) {
+          var k = Math.min(1, side / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          var png = c.toDataURL('image/png'); if (png.length <= 55000) { out = png; break; }
+          var cj = document.createElement('canvas'); cj.width = c.width; cj.height = c.height; var x = cj.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cj.width, cj.height); x.drawImage(c, 0, 0); var jp = cj.toDataURL('image/jpeg', 0.85); if (jp.length <= 55000) { out = jp; break; }
+          side -= 40;
+        }
+        if (!out) { toast('The picture is too detailed. Choose a simpler one.', true); return; }
+        act(call('saveLogo', out).then(function () { return lgSaved('Logo saved.'); }));
+      }; im.src = rd.result; };
+      rd.readAsDataURL(f);
+    };
+    if ($('#lgr', body)) $('#lgr', body).onclick = function () { act(call('saveLogo', '').then(function () { return lgSaved('Logo removed.'); })); };
   }
   if (IS_STUDIO() && ME.role === 'ADMIN') {
     body.insertAdjacentHTML('beforeend', '<div class="card" style="border:1px solid #dc2626"><h3>Start fresh</h3><p class="hint">Finished testing? This deletes all test bookings, clients, payments, expenses and messages so you can start working with real clients. Your prices, packages, team, equipment, users and settings are kept. It cannot be undone - download a backup first if you are unsure.</p><button class="btn danger" id="sfresh2">Delete test data and start fresh</button></div>');
