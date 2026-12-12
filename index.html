@@ -2738,6 +2738,8 @@ async function rcpBlob(items) {
 /** Phone: opens the share sheet with the picture (WhatsApp is in it). Computer: copies the picture and saves it, then offers to open the WhatsApp chat. */
 async function rcpShare(items, name, text, phone, pre) {
   var canFiles = false; try { canFiles = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], name, { type: 'image/png' })] })); } catch (e) { canFiles = false; }
+  var phoneDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+  if (canFiles && phone && !phoneDevice) canFiles = false;      // on a computer with a client phone: skip the Windows/Mac share sheet, open the client's chat directly
   var w = (!canFiles && phone) ? window.open('about:blank', '_blank') : null;      // opened by the click itself, so the browser allows it
   var blob; try { blob = await (pre || rcpBlob(items)); } catch (e) { if (w) { try { w.close(); } catch (x) { } } toast('The picture could not be made.', true); return; }
   var file = new File([blob], name, { type: 'image/png' });
