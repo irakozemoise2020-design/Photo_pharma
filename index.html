@@ -124,9 +124,28 @@ html.hx .card,html.hx .kpi{border-radius:14px;box-shadow:0 1px 3px #0d1b3a14}
 .px .btn.go{background:var(--acc);border-color:var(--acc);color:#fff}.px .btn.go:hover{background:var(--acc2)}
 @media (max-width:980px){.px{grid-template-columns:1fr}.px .side{position:static}}
 /* point of sale and branches */
-.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin-top:8px}
-.ptile{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);cursor:pointer;font:inherit;min-height:84px}
-.ptile b{font-size:14px;line-height:1.2}.ptile span{font-weight:600;color:var(--acc)}.ptile small{color:var(--mute)}.ptile:active{transform:scale(.98)}.ptile.out{opacity:.55}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.ptile{position:relative;display:flex;flex-direction:column;gap:3px;align-items:stretch;text-align:left;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);cursor:pointer;font:inherit}
+.ptile b{font-size:14px;line-height:1.2;padding-right:30px}.ptile .pp{font-weight:700;color:var(--text)}.ptile small{color:var(--mute)}.ptile small.warn{color:#dc2626;font-weight:600}.ptile:active{transform:scale(.98)}.ptile.out{opacity:.55}
+.pthumb{display:flex;align-items:center;justify-content:center;aspect-ratio:3/2;border-radius:8px;font-size:36px;font-weight:800;margin-bottom:4px}
+.padd{position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;background:#16a34a;color:#fff;font-style:normal;font-weight:700;font-size:18px;line-height:26px;text-align:center}
+.pos2{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;align-items:start;margin-top:8px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px}.chips button{white-space:nowrap;padding:9px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-weight:600;cursor:pointer}.chips button.on{background:#15803d;border-color:#15803d;color:#fff}
+.cartp{position:sticky;top:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.cartp .ch{background:#15803d;color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px}.cartp .pill{background:rgba(255,255,255,.22);border-radius:99px;padding:2px 10px;font-size:13px}
+.cartp .cb{padding:10px 12px}.cartp h4{margin:12px 0 6px;font-size:14px}
+.crow{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.cn{font-weight:600}.cx{border:0;background:none;color:#dc2626;font-size:17px;cursor:pointer}
+.cq{display:flex;align-items:center;gap:4px}.cq button{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:17px;cursor:pointer}.cq input{width:52px;text-align:center}
+.cp{text-align:right;color:var(--mute);font-size:13px}.cp input{width:84px}.ct{text-align:right;font-weight:700;grid-column:2}
+.ptot{margin-top:10px}.ptot>div{display:flex;justify-content:space-between;align-items:center;padding:4px 0}.ptot input{width:110px;text-align:right}
+.ptot .gt{background:#dcfce7;color:#14532d;border-radius:10px;padding:10px 12px;margin-top:6px;font-size:22px;font-weight:800}
+.pmts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.pmt{padding:12px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-weight:600;cursor:pointer}.pmt.on{background:#15803d;border-color:#15803d;color:#fff}
+.pmore{margin:10px 0}.pmore summary{cursor:pointer;font-weight:600;color:var(--mute)}
+.posgo{width:100%;margin-top:10px;padding:15px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}.posgo:disabled{opacity:.6}
+.posno{width:100%;margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.pjump{display:none;position:fixed;left:10px;right:10px;bottom:10px;z-index:30;padding:14px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font:inherit;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+@media(max-width:900px){.pos2{grid-template-columns:1fr}.cartp{position:static}.pjump{display:block}}
 .brbox{display:inline-flex;gap:6px;align-items:center;margin-right:8px;font-size:13px}.brbox select{padding:4px 6px}
 </style>
 </head>
@@ -2061,28 +2080,44 @@ function brBox() {
 function brWire() { var s = $('#brSel'); if (s) s.onchange = function () { act(call('studioSetView', +s.value).then(function () { dropCache(); BR = null; draw(); })); }; }
 // ---------- point of sale: frames, prints and portraits ----------
 PAGES.spos = async function (el) {
-  var st = SUB.pos = SUB.pos || { cart: [], tab: 'p', q: '', client: null, branch: 0 };
+  var st = SUB.pos = SUB.pos || {};
+  st.cart = st.cart || []; st.cat = st.cat || 'all'; st.q = st.q || ''; st.method = st.method || 'CASH'; st.client = st.client || null; st.branch = st.branch || 0;
   var multi = !!(BR && BR.multi), pickBr = multi && BR.can_switch && !BR.view, brs = brActive();
   if (pickBr) { if (!st.branch || !brs.some(function (b) { return b.id === st.branch; })) st.branch = brs[0] ? brs[0].id : 0; } else st.branch = 0;
   var pr = await call('studioProducts', { branch_id: st.branch || undefined }), svcs = await call('studioServices'), team = await rawCall('studioTeam', []), ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [], canDisc = has('STUDIO_DISCOUNT');
   var sales = await call('studioPosSales', {});
-  el.innerHTML = '<h2>Point of sale</h2><p class="hint">Sell frames, prints and portraits across the counter. Pick the items, choose how the client pays and press Sell. Stock goes down by itself and the money appears in Daily cash and the Wallet.</p>' +
+  var prods = pr.rows, METHODS = [['CASH', 'Cash'], ['MOMO', 'Mobile Money'], ['CARD', 'Card'], ['BANK', 'Bank Transfer']];
+  var cats = []; prods.forEach(function (p) { if (p.category && cats.indexOf(p.category) < 0) cats.push(p.category); });
+  el.innerHTML = '<h2>Point of sale</h2>' +
     (pickBr ? '<div class="bar"><label>Selling at <select id="pb">' + brs.map(function (b) { return '<option value="' + b.id + '"' + (b.id === st.branch ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></label></div>' : (multi ? '<p class="hint">Branch: <b>' + esc(pr.branch) + '</b></p>' : '')) +
-    '<div class="two"><div class="card"><div class="bar"><input id="pq" type="search" placeholder="Search products or services..." style="min-width:200px" value="' + esc(st.q) + '"><div class="tabs" id="ptabs"><button data-t="p" class="' + (st.tab === 'p' ? 'on' : '') + '">Products</button><button data-t="s" class="' + (st.tab === 's' ? 'on' : '') + '">Services</button></div></div><div id="ptiles"></div></div>' +
-    '<div class="card"><h3>This sale</h3><div id="pcart"></div><div class="f" style="max-width:520px">' + (canDisc ? '<label>Discount (optional)</label><div><input id="pdsc" type="number" min="0" style="width:120px"></div>' : '') + '<label>Total to pay</label><div style="font-size:22px"><b id="ptot">0</b></div><label>Paid by</label><div><select id="pm"><option value="CASH">Cash</option><option value="MOMO">Mobile money</option><option value="CARD">Card</option><option value="BANK">Bank</option></select></div>' +
-    '<label>Client (optional)</label><div id="pcl"></div>' + (ph.length ? '<label>Photographer (optional)</label><div><select id="pph"><option value="">- none -</option>' + ph.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div>' : '') + '<label>Note (optional)</label><div><input id="pn" maxlength="200"></div></div>' +
-    '<p><button class="btn primary" id="psell" style="font-size:17px;padding:12px 34px">Sell</button> <button class="btn" id="pclr">Clear</button></p></div></div>' +
-    '<div class="card"><h3>Sales today</h3><div id="psales"></div></div>';
-  var prods = pr.rows, sub = function () { return st.cart.reduce(function (s, l) { return s + (+l.qty || 0) * (+l.price || 0); }, 0); }, total = function () { return Math.max(0, sub() - (canDisc ? +($('#pdsc', el).value || 0) : 0)); };
-  var showTot = function () { $('#ptot', el).textContent = money(total()); };
+    '<div class="pos2"><div class="posl"><div class="bar"><input id="pq" type="search" placeholder="Search products or services..." style="min-width:200px;flex:1" value="' + esc(st.q) + '"></div><div class="chips" id="ptabs"></div><div id="ptiles"></div></div>' +
+    '<div class="cartp" id="pcartp"><div class="ch"><span>Current sale</span><span id="pcount" class="pill"></span></div><div class="cb"><div id="pcart"></div>' +
+    '<div class="ptot"><div><span>Subtotal</span><b id="psub">0</b></div>' + (canDisc ? '<div><span>Discount</span><input id="pdsc" type="number" min="0" placeholder="0"></div>' : '') + '<div class="gt"><span>Total</span><b id="ptot">0</b></div></div>' +
+    '<h4>Payment method</h4><div class="pmts" id="pmts">' + METHODS.map(function (m) { return '<button type="button" class="pmt' + (st.method === m[0] ? ' on' : '') + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
+    '<details class="pmore"><summary>Client, photographer, note</summary><div class="f"><label>Client (optional)</label><div id="pcl"></div>' + (ph.length ? '<label>Photographer (optional)</label><div><select id="pph"><option value="">- none -</option>' + ph.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div>' : '') + '<label>Note (optional)</label><div><input id="pn" maxlength="200"></div></div></details>' +
+    '<button class="posgo" id="psell" type="button">Complete sale</button><button class="posno" id="pclr" type="button">Cancel sale</button><p class="hint" style="margin:6px 0 0">The receipt opens after the sale. Stock goes down by itself and the money goes to Daily cash and the Wallet.</p></div></div></div>' +
+    '<div class="card"><h3>Sales today</h3><div id="psales"></div></div><button type="button" id="pjump" class="pjump"></button>';
+  var sub = function () { return st.cart.reduce(function (s, l) { return s + (+l.qty || 0) * (+l.price || 0); }, 0); }, total = function () { return Math.max(0, sub() - (canDisc ? +($('#pdsc', el).value || 0) : 0)); };
+  var showTot = function () {
+    $('#psub', el).textContent = money(sub()); $('#ptot', el).textContent = money(total());
+    var n = st.cart.reduce(function (s, l) { return s + (+l.qty || 0); }, 0); $('#pcount', el).textContent = n + (n === 1 ? ' item' : ' items');
+    $('#pjump', el).style.display = n ? '' : 'none'; $('#pjump', el).textContent = n + (n === 1 ? ' item' : ' items') + ' - ' + money(total()) + '  (view sale)';
+  };
+  var hue = function (s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; };
   var drawTiles = function () {
-    var q = st.q.toLowerCase(), list = st.tab === 'p' ? prods.map(function (p) { return { kind: 'p', id: p.id, name: p.name, price: p.price, sub: p.qty + ' in stock', out: p.qty <= 0, cat: p.category }; }) : svcs.map(function (s) { return { kind: 's', id: s.id, name: s.name, price: s.price, sub: s.kind === 'PACKAGE' ? 'Package' : (s.category || 'Service'), out: false, cat: s.category }; });
+    var q = st.q.toLowerCase(), chips = [['all', 'All']].concat(cats.map(function (c) { return ['c:' + c, c]; })); if (svcs.length) chips.push(['svc', 'Services']);
+    if (!chips.some(function (c) { return c[0] === st.cat; })) st.cat = 'all';
+    $('#ptabs', el).innerHTML = chips.map(function (c) { return '<button type="button" data-t="' + esc(c[0]) + '" class="' + (st.cat === c[0] ? 'on' : '') + '">' + esc(c[1]) + '</button>'; }).join('');
+    var list = [];
+    if (st.cat !== 'svc') prods.forEach(function (p) { if (st.cat === 'all' || st.cat === 'c:' + p.category) list.push({ kind: 'p', id: p.id, name: p.name, price: p.price, sub: p.qty + ' in stock', out: p.qty <= 0, low: p.qty > 0 && +p.min_qty > 0 && p.qty <= +p.min_qty, cat: p.category }); });
+    if (st.cat === 'all' || st.cat === 'svc') svcs.forEach(function (s) { list.push({ kind: 's', id: s.id, name: s.name, price: s.price, sub: s.kind === 'PACKAGE' ? 'Package' : (s.category || 'Service'), out: false, cat: s.category }); });
     list = list.filter(function (x) { return !q || (x.name + ' ' + (x.cat || '')).toLowerCase().indexOf(q) >= 0; });
-    $('#ptiles', el).innerHTML = list.length ? '<div class="ptiles">' + list.map(function (x, i) { return '<button type="button" class="ptile' + (x.out ? ' out' : '') + '" data-i="' + i + '"><b>' + esc(x.name) + '</b><span>' + num(x.price) + ' ' + esc(SET.currency) + '</span><small>' + esc(x.sub) + '</small></button>'; }).join('') + '</div>' : '<p class="hint">' + (st.tab === 'p' ? 'No product yet. ' + (has('STUDIO_STOCK') ? 'Add them in Stock.' : 'Ask the manager to add products in Stock.') : 'No service found.') + '</p>';
+    $('#ptiles', el).innerHTML = list.length ? '<div class="ptiles">' + list.map(function (x, i) { var h = hue(x.name); return '<button type="button" class="ptile' + (x.out ? ' out' : '') + '" data-i="' + i + '"><span class="pthumb" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc((x.name || '?').trim().charAt(0).toUpperCase()) + '</span><b>' + esc(x.name) + '</b><span class="pp">' + esc(SET.currency) + ' ' + num(x.price) + '</span><small' + (x.out || x.low ? ' class="warn"' : '') + '>' + (x.out ? 'Out of stock' : esc(x.sub)) + '</small><i class="padd">+</i></button>'; }).join('') + '</div>' : '<p class="hint">' + (st.cat !== 'svc' && !prods.length ? 'No product yet. ' + (has('STUDIO_STOCK') ? 'Add them in Stock.' : 'Ask the manager to add products in Stock.') : 'Nothing found.') + '</p>';
     $$('.ptile', el).forEach(function (b) { b.onclick = function () { var x = list[+b.dataset.i], ex = st.cart.filter(function (l) { return l.kind === x.kind && l.id === x.id; })[0]; if (ex) ex.qty = (+ex.qty || 0) + 1; else st.cart.push({ kind: x.kind, id: x.id, name: x.name, qty: 1, price: x.price, base: x.price }); drawCart(); }; });
   };
   var drawCart = function () {
-    $('#pcart', el).innerHTML = st.cart.length ? '<table><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th><th></th></tr>' + st.cart.map(function (l, i) { return '<tr><td>' + esc(l.name) + '</td><td class="n"><input data-q="' + i + '" type="number" min="0" step="any" value="' + esc(l.qty) + '" style="width:64px"></td><td class="n">' + (canDisc ? '<input data-p="' + i + '" type="number" min="0" value="' + esc(l.price) + '" style="width:86px">' : num(l.price)) + '</td><td class="n">' + num((+l.qty || 0) * (+l.price || 0)) + '</td><td><button type="button" class="btn small" data-x="' + i + '">x</button></td></tr>'; }).join('') + '</table>' : '<p class="hint">Tap a product or service on the left to add it.</p>';
+    $('#pcart', el).innerHTML = st.cart.length ? st.cart.map(function (l, i) { return '<div class="crow"><div class="cn">' + esc(l.name) + '</div><button type="button" class="cx" data-x="' + i + '" title="Remove">&#128465;</button><div class="cq"><button type="button" data-d="' + i + ':-1">&minus;</button><input data-q="' + i + '" type="number" min="0" step="any" value="' + esc(l.qty) + '"><button type="button" data-d="' + i + ':1">+</button></div><div class="cp">' + (canDisc ? '<input data-p="' + i + '" type="number" min="0" value="' + esc(l.price) + '"> ' : num(l.price) + ' &times; ') + '</div><div class="ct">' + num((+l.qty || 0) * (+l.price || 0)) + '</div></div>'; }).join('') : '<p class="hint">Tap a product or service to add it.</p>';
+    $$('[data-d]', el).forEach(function (e) { e.onclick = function () { var p = e.dataset.d.split(':'), l = st.cart[+p[0]]; l.qty = (+l.qty || 0) + (+p[1]); if (l.qty <= 0) st.cart.splice(+p[0], 1); drawCart(); }; });
     $$('[data-q]', el).forEach(function (e) { e.onchange = function () { st.cart[+e.dataset.q].qty = e.value; drawCart(); }; }); $$('[data-p]', el).forEach(function (e) { e.onchange = function () { st.cart[+e.dataset.p].price = e.value; drawCart(); }; }); $$('[data-x]', el).forEach(function (e) { e.onclick = function () { st.cart.splice(+e.dataset.x, 1); drawCart(); }; });
     showTot();
   };
@@ -2096,13 +2131,15 @@ PAGES.spos = async function (el) {
     $$('[data-rc]', el).forEach(function (b) { b.onclick = function () { var r = sales.rows.filter(function (x) { return String(x.id) === b.dataset.rc; })[0]; act(stuShowReceipt(r.payment_id)); }; });
     $$('[data-vd]', el).forEach(function (b) { b.onclick = function () { ask('Void this sale', [['r', 'Why? (the money goes back and the items return to stock)', 'text', ''], ['m', 'Money returned by', 'select', 'CASH', [['CASH', 'Cash'], ['MOMO', 'Mobile money'], ['CARD', 'Card'], ['BANK', 'Bank']]]], function (g) { return act(rawCall('studioPosVoid', [{ id: +b.dataset.vd, reason: g('r'), method: g('m') }]).then(function (r) { if (!r.ok) { toast(r.error, true); return false; } toast('Sale voided.'); dropCache(); PAGES.spos(el); })); }, 'Void sale'); }; });
   };
-  $('#pq', el).oninput = function () { st.q = this.value; drawTiles(); }; $('#ptabs', el).onclick = function (e) { var b = e.target.closest('button'); if (b) { st.tab = b.dataset.t; $$('#ptabs button', el).forEach(function (x) { x.className = x === b ? 'on' : ''; }); drawTiles(); } };
+  $('#pq', el).oninput = function () { st.q = this.value; drawTiles(); }; $('#ptabs', el).onclick = function (e) { var b = e.target.closest('button'); if (b) { st.cat = b.dataset.t; drawTiles(); } };
+  $('#pmts', el).onclick = function (e) { var b = e.target.closest('button'); if (b) { st.method = b.dataset.m; $$('#pmts button', el).forEach(function (x) { x.className = 'pmt' + (x === b ? ' on' : ''); }); } };
+  $('#pjump', el).onclick = function () { $('#pcartp', el).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   if ($('#pb', el)) $('#pb', el).onchange = function () { st.branch = +this.value; st.cart = []; PAGES.spos(el); }; if ($('#pdsc', el)) $('#pdsc', el).oninput = showTot;
   $('#pclr', el).onclick = function () { st.cart = []; st.client = null; PAGES.spos(el); };
   $('#psell', el).onclick = async function () {
     var b = this; if (!st.cart.length) return toast('Add something to the sale first.', true); b.disabled = true;
     try {
-      var a = { lines: st.cart.map(function (l) { var o = { qty: l.qty }; if (l.kind === 'p') o.product_id = l.id; else o.service_id = l.id; if (String(l.price) !== String(l.base)) o.unit_price = l.price; return o; }), method: $('#pm', el).value, discount: canDisc ? $('#pdsc', el).value : undefined, photographer_id: $('#pph', el) ? $('#pph', el).value || undefined : undefined, client_id: st.client ? st.client.id : undefined, note: $('#pn', el).value, branch_id: st.branch || undefined };
+      var a = { lines: st.cart.map(function (l) { var o = { qty: l.qty }; if (l.kind === 'p') o.product_id = l.id; else o.service_id = l.id; if (String(l.price) !== String(l.base)) o.unit_price = l.price; return o; }), method: st.method, discount: canDisc ? $('#pdsc', el).value : undefined, photographer_id: $('#pph', el) ? $('#pph', el).value || undefined : undefined, client_id: st.client ? st.client.id : undefined, note: $('#pn', el).value, branch_id: st.branch || undefined };
       var r = await rawCall('studioPosSell', [a]); if (!r.ok) { toast(r.error, true); return; }
       st.cart = []; st.client = null; dropCache(); toast('Sold. Receipt ' + r.data.receipt_no); PAGES.spos(el); act(stuShowReceipt(r.data.payment_id));
     } finally { b.disabled = false; }
