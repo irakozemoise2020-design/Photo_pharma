@@ -127,6 +127,7 @@ html.hx .card,html.hx .kpi{border-radius:14px;box-shadow:0 1px 3px #0d1b3a14}
 .ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
 .ptile{position:relative;display:flex;flex-direction:column;gap:3px;align-items:stretch;text-align:left;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);cursor:pointer;font:inherit}
 .ptile b{font-size:14px;line-height:1.2;padding-right:30px}.ptile .pp{font-weight:700;color:var(--text)}.ptile small{color:var(--mute)}.ptile small.warn{color:#dc2626;font-weight:600}.ptile:active{transform:scale(.98)}.ptile.out{opacity:.55}
+.pimg{width:100%;object-fit:cover;display:block}.imgf{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.imgv{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}.tth{width:38px;height:38px;border-radius:6px;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:#e5e7eb;color:#475569;font-weight:700}
 .pthumb{display:flex;align-items:center;justify-content:center;aspect-ratio:3/2;border-radius:8px;font-size:36px;font-weight:800;margin-bottom:4px}
 .padd{position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;background:#16a34a;color:#fff;font-style:normal;font-weight:700;font-size:18px;line-height:26px;text-align:center}
 .pos2{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;align-items:start;margin-top:8px}
@@ -274,10 +275,40 @@ function fields(list) {
     var inp = t === 'select' ? '<select id="' + id + '">' + f[4].map(function (o) { var val = Array.isArray(o) ? o[0] : o, lab = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(val) + '"' + (String(val) === String(v) ? ' selected' : '') + '>' + esc(lab) + '</option>'; }).join('') + '</select>'
       : t === 'textarea' ? '<textarea id="' + id + '" rows="3">' + esc(v) + '</textarea>'
       : t === 'check' ? '<input id="' + id + '" type="checkbox"' + (v ? ' checked' : '') + '>'
+      : t === 'image' ? '<input id="' + id + '" type="hidden" value="' + esc(v) + '"><div class="imgf"><img id="' + id + '_v" class="imgv" alt=""' + (v ? ' src="' + esc(v) + '"' : ' style="display:none"') + '><input type="file" accept="image/*" data-imgfor="' + id + '"><button type="button" class="btn small" data-imgclr="' + id + '">Remove picture</button></div>'
       : '<input id="' + id + '" type="' + t + '" value="' + esc(v) + '">';
     return '<label for="' + id + '">' + esc(f[1]) + '</label><div>' + inp + '</div>';
   }).join('') + '</div>';
 }
+/** A small square picture for a product: the chosen photo is cropped to a square, made tiny (about 120 px) and kept inside the product record. */
+function imgShrink(file) {
+  return new Promise(function (res, rej) {
+    if (!file) return rej(new Error('No picture chosen.'));
+    var rd = new FileReader(); rd.onerror = function () { rej(new Error('The picture could not be read.')); };
+    rd.onload = function () {
+      var im = new Image(); im.onerror = function () { rej(new Error('That file is not a picture.')); };
+      im.onload = function () {
+        var side = Math.min(im.width, im.height), sx = (im.width - side) / 2, sy = (im.height - side) / 2, out = '';
+        [[120, 0.72], [120, 0.55], [100, 0.55], [80, 0.5]].some(function (z) {
+          var c = document.createElement('canvas'); c.width = c.height = z[0]; var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, z[0], z[0]); x.drawImage(im, sx, sy, side, side, 0, 0, z[0], z[0]);
+          out = c.toDataURL('image/jpeg', z[1]); return out.length <= 7500;
+        });
+        if (out.length > 7500) return rej(new Error('That picture is too detailed. Choose a simpler one.'));
+        res(out);
+      };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t || !t.getAttribute || !t.getAttribute('data-imgfor')) return; var id = t.getAttribute('data-imgfor');
+  imgShrink(t.files && t.files[0]).then(function (url) { document.getElementById(id).value = url; var v = document.getElementById(id + '_v'); v.src = url; v.style.display = ''; }, function (err) { toast(err.message, true); t.value = ''; });
+});
+document.addEventListener('click', function (e) {
+  var t = e.target; if (!t || !t.getAttribute || !t.getAttribute('data-imgclr')) return; var id = t.getAttribute('data-imgclr');
+  document.getElementById(id).value = ''; var v = document.getElementById(id + '_v'); v.removeAttribute('src'); v.style.display = 'none';
+});
 function val(m, k) { var e = $('#f_' + k, m); return !e ? '' : e.type === 'checkbox' ? e.checked : e.value; }
 function ask(title, list, ok, label) {
   return modal(title, fields(list), [['Cancel'], [label || 'Save', function (m) { return ok(function (k) { return val(m, k); }); }, 'primary']], true);
@@ -1818,8 +1849,8 @@ var _stuDash = async function (el) {
 
 // ---------- new booking / change booking ----------
 PAGES.snew = async function (el) {
-  var editId = SUB.sedit || 0, svcs = await call('studioServices'), team = await call('studioTeam'), cfg = await call('studioSettings'), ex = null;
-  if (editId) { var r0 = await rawCall('studioJob', [editId]); if (!r0.ok) { toast(r0.error, true); SUB.sedit = 0; editId = 0; } else ex = r0.data; }
+  var editId = SUB.sedit || 0, ex = null, got = await Promise.all([call('studioServices'), call('studioTeam'), call('studioSettings'), editId ? rawCall('studioJob', [editId]) : null]), svcs = got[0], team = got[1], cfg = got[2];
+  if (editId) { var r0 = got[3]; if (!r0.ok) { toast(r0.error, true); SUB.sedit = 0; editId = 0; } else ex = r0.data; }
   var st = { lines: ex ? ex.lines.map(function (l) { return { service_id: l.service_id, name: l.name, qty: l.qty, unit_price: l.unit_price }; }) : [], client: ex ? { id: ex.client_id, name: ex.client, phone: ex.phone } : null, newc: false };
   var ph = team.filter(function (x) { return x.role !== 'EDITOR'; }).map(function (x) { return [x.id, x.name]; }), ed = team.filter(function (x) { return x.role === 'EDITOR'; }).map(function (x) { return [x.id, x.name]; }), tm = new Date(Date.now() + 864e5), dflt = ex ? ex.shoot_date : (SUB.sdate && SUB.sdate >= TODAY ? SUB.sdate : iso(tm)), canDisc = has('STUDIO_DISCOUNT'), canPay = has('STUDIO_PAY'); SUB.sdate = '';
   if (ex && !canDisc && (ex.discount > 0 || ex.lines.some(function (l) { var sv = svcs.filter(function (x) { return x.id === l.service_id; })[0]; return sv && Math.abs(sv.price - l.unit_price) > 0.004; }))) { toast('This booking has a discount or a special price, so only a manager can change it.', true); SUB.sedit = 0; PAGE = 'sjobs'; return draw(); }
@@ -1886,8 +1917,8 @@ PAGES.sjobs = async function (el) {
 // ---------- calendar ----------
 PAGES.scal = async function (el) {
   var m = SUB.scm = SUB.scm || TODAY.slice(0, 7), y = +m.slice(0, 4), mo = +m.slice(5, 7), first = m + '-01', last = iso(new Date(y, mo, 0)), pf = SUB.scp || '';
-  var team = await rawCall('studioTeam', []), ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [];
-  var o = { from: first, to: last, sort: 'asc' }; if (pf) o.photographer_id = pf; var d = await call('studioJobs', o), by = {};
+  var o = { from: first, to: last, sort: 'asc' }; if (pf) o.photographer_id = pf;
+  var got = await Promise.all([rawCall('studioTeam', []), call('studioJobs', o)]), team = got[0], d = got[1], by = {}, ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [];
   d.rows.forEach(function (r) { if (r.status === 'CANCELLED' || r.status === 'NO_SHOW' || r.kind === 'WALKIN') return; (by[r.shoot_date] = by[r.shoot_date] || []).push(r); });
   var start = new Date(y, mo - 1, 1), pad = (start.getDay() + 6) % 7, days = new Date(y, mo, 0).getDate(), cells = '';
   ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (n) { cells += '<div style="font-weight:700;text-align:center;color:var(--mute)">' + n + '</div>'; });
@@ -2035,7 +2066,7 @@ PAGES.sreports = async function (el) {
 
 // ---------- the simple desk screen: a client comes in, record everything on one page ----------
 PAGES.srec = async function (el) {
-  var svcs = await call('studioServices'), team = await rawCall('studioTeam', []), ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [], canPay = has('STUDIO_PAY'), canDisc = has('STUDIO_DISCOUNT'), st = { lines: [], client: null, newc: false };
+  var got = await Promise.all([call('studioServices'), rawCall('studioTeam', [])]), svcs = got[0], team = got[1], ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [], canPay = has('STUDIO_PAY'), canDisc = has('STUDIO_DISCOUNT'), st = { lines: [], client: null, newc: false };
   el.innerHTML = '<h2>Record a client</h2><p class="hint">A client is here: fill the boxes from top to bottom and press Save. That is all.</p>' +
     '<div class="card"><h3>1. The client</h3><div id="cl"></div></div>' +
     '<div class="card"><h3>2. What service? (prices come from the Prices page)</h3><div id="ln"></div></div>' +
@@ -2084,13 +2115,13 @@ PAGES.spos = async function (el) {
   st.cart = st.cart || []; st.cat = st.cat || 'all'; st.q = st.q || ''; st.method = st.method || 'CASH'; st.client = st.client || null; st.branch = st.branch || 0;
   var multi = !!(BR && BR.multi), pickBr = multi && BR.can_switch && !BR.view, brs = brActive();
   if (pickBr) { if (!st.branch || !brs.some(function (b) { return b.id === st.branch; })) st.branch = brs[0] ? brs[0].id : 0; } else st.branch = 0;
-  var pr = await call('studioProducts', { branch_id: st.branch || undefined }), svcs = await call('studioServices'), team = await rawCall('studioTeam', []), ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [], canDisc = has('STUDIO_DISCOUNT');
-  var sales = await call('studioPosSales', {});
+  var got = await Promise.all([call('studioProducts', { branch_id: st.branch || undefined, img: 1 }), rawCall('studioTeam', []), call('studioPosSales', {})]);      // asked together: ONE trip to the server
+  var pr = got[0], team = got[1], sales = got[2], ph = team.ok ? team.data.filter(function (x) { return x.role !== 'EDITOR'; }) : [], canDisc = has('STUDIO_DISCOUNT');
   var prods = pr.rows, METHODS = [['CASH', 'Cash'], ['MOMO', 'Mobile Money'], ['CARD', 'Card'], ['BANK', 'Bank Transfer']];
   var cats = []; prods.forEach(function (p) { if (p.category && cats.indexOf(p.category) < 0) cats.push(p.category); });
   el.innerHTML = '<h2>Point of sale</h2>' +
     (pickBr ? '<div class="bar"><label>Selling at <select id="pb">' + brs.map(function (b) { return '<option value="' + b.id + '"' + (b.id === st.branch ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></label></div>' : (multi ? '<p class="hint">Branch: <b>' + esc(pr.branch) + '</b></p>' : '')) +
-    '<div class="pos2"><div class="posl"><div class="bar"><input id="pq" type="search" placeholder="Search products or services..." style="min-width:200px;flex:1" value="' + esc(st.q) + '"></div><div class="chips" id="ptabs"></div><div id="ptiles"></div></div>' +
+    '<div class="pos2"><div class="posl"><div class="bar"><input id="pq" type="search" placeholder="Search products..." style="min-width:200px;flex:1" value="' + esc(st.q) + '"></div><div class="chips" id="ptabs"></div><div id="ptiles"></div></div>' +
     '<div class="cartp" id="pcartp"><div class="ch"><span>Current sale</span><span id="pcount" class="pill"></span></div><div class="cb"><div id="pcart"></div>' +
     '<div class="ptot"><div><span>Subtotal</span><b id="psub">0</b></div>' + (canDisc ? '<div><span>Discount</span><input id="pdsc" type="number" min="0" placeholder="0"></div>' : '') + '<div class="gt"><span>Total</span><b id="ptot">0</b></div></div>' +
     '<h4>Payment method</h4><div class="pmts" id="pmts">' + METHODS.map(function (m) { return '<button type="button" class="pmt' + (st.method === m[0] ? ' on' : '') + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
@@ -2105,14 +2136,13 @@ PAGES.spos = async function (el) {
   };
   var hue = function (s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; };
   var drawTiles = function () {
-    var q = st.q.toLowerCase(), chips = [['all', 'All']].concat(cats.map(function (c) { return ['c:' + c, c]; })); if (svcs.length) chips.push(['svc', 'Services']);
+    var q = st.q.toLowerCase(), chips = [['all', 'All']].concat(cats.map(function (c) { return ['c:' + c, c]; })); 
     if (!chips.some(function (c) { return c[0] === st.cat; })) st.cat = 'all';
     $('#ptabs', el).innerHTML = chips.map(function (c) { return '<button type="button" data-t="' + esc(c[0]) + '" class="' + (st.cat === c[0] ? 'on' : '') + '">' + esc(c[1]) + '</button>'; }).join('');
     var list = [];
-    if (st.cat !== 'svc') prods.forEach(function (p) { if (st.cat === 'all' || st.cat === 'c:' + p.category) list.push({ kind: 'p', id: p.id, name: p.name, price: p.price, sub: p.qty + ' in stock', out: p.qty <= 0, low: p.qty > 0 && +p.min_qty > 0 && p.qty <= +p.min_qty, cat: p.category }); });
-    if (st.cat === 'all' || st.cat === 'svc') svcs.forEach(function (s) { list.push({ kind: 's', id: s.id, name: s.name, price: s.price, sub: s.kind === 'PACKAGE' ? 'Package' : (s.category || 'Service'), out: false, cat: s.category }); });
+    prods.forEach(function (p) { if (st.cat === 'all' || st.cat === 'c:' + p.category) list.push({ kind: 'p', id: p.id, name: p.name, price: p.price, sub: p.qty + ' in stock', out: p.qty <= 0, low: p.qty > 0 && +p.min_qty > 0 && p.qty <= +p.min_qty, cat: p.category, image: p.image }); });
     list = list.filter(function (x) { return !q || (x.name + ' ' + (x.cat || '')).toLowerCase().indexOf(q) >= 0; });
-    $('#ptiles', el).innerHTML = list.length ? '<div class="ptiles">' + list.map(function (x, i) { var h = hue(x.name); return '<button type="button" class="ptile' + (x.out ? ' out' : '') + '" data-i="' + i + '"><span class="pthumb" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc((x.name || '?').trim().charAt(0).toUpperCase()) + '</span><b>' + esc(x.name) + '</b><span class="pp">' + esc(SET.currency) + ' ' + num(x.price) + '</span><small' + (x.out || x.low ? ' class="warn"' : '') + '>' + (x.out ? 'Out of stock' : esc(x.sub)) + '</small><i class="padd">+</i></button>'; }).join('') + '</div>' : '<p class="hint">' + (st.cat !== 'svc' && !prods.length ? 'No product yet. ' + (has('STUDIO_STOCK') ? 'Add them in Stock.' : 'Ask the manager to add products in Stock.') : 'Nothing found.') + '</p>';
+    $('#ptiles', el).innerHTML = list.length ? '<div class="ptiles">' + list.map(function (x, i) { var h = hue(x.name); return '<button type="button" class="ptile' + (x.out ? ' out' : '') + '" data-i="' + i + '">' + (x.image ? '<img class="pthumb pimg" src="' + esc(x.image) + '" alt="">' : '<span class="pthumb" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc((x.name || '?').trim().charAt(0).toUpperCase()) + '</span>') + '<b>' + esc(x.name) + '</b><span class="pp">' + esc(SET.currency) + ' ' + num(x.price) + '</span><small' + (x.out || x.low ? ' class="warn"' : '') + '>' + (x.out ? 'Out of stock' : esc(x.sub)) + '</small><i class="padd">+</i></button>'; }).join('') + '</div>' : '<p class="hint">' + (!prods.length ? 'No product yet. ' + (has('STUDIO_STOCK') ? 'Add them in Stock (with a picture).' : 'Ask the manager to add products in Stock.') : 'Nothing found.') + '</p>';
     $$('.ptile', el).forEach(function (b) { b.onclick = function () { var x = list[+b.dataset.i], ex = st.cart.filter(function (l) { return l.kind === x.kind && l.id === x.id; })[0]; if (ex) ex.qty = (+ex.qty || 0) + 1; else st.cart.push({ kind: x.kind, id: x.id, name: x.name, qty: 1, price: x.price, base: x.price }); drawCart(); }; });
   };
   var drawCart = function () {
@@ -2153,15 +2183,15 @@ PAGES.sstock = async function (el) {
   $('.tabs', el).onclick = function (e) { var x = e.target.closest('button'); if (x) { SUB.sktab = x.dataset.t; PAGES.sstock(el); } }; var reload = function () { dropCache(); PAGES.sstock(el); };
   var needBr = multi && BR.can_switch && !BR.view, brs = brActive(), pickB = function (cur) { return ['branch_id', 'Branch', 'select', cur || (brs[0] ? brs[0].id : ''), brs.map(function (x) { return [x.id, x.name]; })]; };
   if (tab === 'pr') {
-    var pr = await call('studioProducts', { all: true }), rows = pr.rows, canCost = rows.length && rows[0].cost !== undefined;
-    var cols = [{ h: 'Product', f: function (r) { return esc(r.name) + (r.active ? '' : ' <small>(off)</small>') + (r.sku ? '<br><small>' + esc(r.sku) + '</small>' : ''); } }, { h: 'Type', k: 'category' }, { h: 'Price', n: 1, f: function (r) { return num(r.price); } }].concat(canCost ? [{ h: 'Cost', n: 1, f: function (r) { return num(r.cost); } }] : []);
+    var pr = await call('studioProducts', { all: true, img: 1 }), rows = pr.rows, canCost = rows.length && rows[0].cost !== undefined;
+    var cols = [{ h: '', f: function (r) { return r.image ? '<img class="tth" src="' + esc(r.image) + '" alt="">' : '<span class="tth none">' + esc((r.name || '?').charAt(0).toUpperCase()) + '</span>'; } }, { h: 'Product', f: function (r) { return esc(r.name) + (r.active ? '' : ' <small>(off)</small>') + (r.sku ? '<br><small>' + esc(r.sku) + '</small>' : ''); } }, { h: 'Type', k: 'category' }, { h: 'Price', n: 1, f: function (r) { return num(r.price); } }].concat(canCost ? [{ h: 'Cost', n: 1, f: function (r) { return num(r.cost); } }] : []);
     if (pr.branch_id) cols.push({ h: 'In stock (' + pr.branch + ')', n: 1, f: function (r) { return r.low ? '<b class="err">' + num(r.qty, 3) + '</b>' : num(r.qty, 3); } }); else { cols.push({ h: 'Total', n: 1, f: function (r) { return r.low ? '<b class="err">' + num(r.qty, 3) + '</b>' : num(r.qty, 3); } }); brActive().forEach(function (x) { cols.push({ h: x.name, n: 1, f: function (r) { var p = (r.per_branch || []).filter(function (y) { return y.branch_id === x.id; })[0]; return p ? num(p.qty, 3) : '0'; } }); }); }
     cols.push({ h: '', f: function (r) { return '<button class="btn small" data-rv="' + r.id + '">+ Receive</button> <button class="btn small" data-aj="' + r.id + '">Count</button> <button class="btn small" data-ed="' + r.id + '">Edit</button>'; } });
     b.innerHTML = '<p class="hint">Frames, albums, prints and anything else you sell at the counter. "Receive" adds stock that came in; "Count" corrects the quantity after you count the shelf (the reason is saved). ' + (pr.branch_id ? '' : 'You are looking at all branches together: choose a branch at the top to see only one.') + '</p><div class="bar"><button class="btn primary" id="np">+ Add product</button></div><div class="card">' + table(cols, rows, { empty: 'No product yet. Press "+ Add product".' }) + '</div>';
     var byId = function (id) { return rows.filter(function (x) { return String(x.id) === String(id); })[0]; };
-    var form = function (p) { p = p || {}; var f = [['n', 'Product name', 'text', p.name], ['c', 'Type (Frame, Album, Print...)', 'text', p.category], ['k', 'Code (optional)', 'text', p.sku], ['p', 'Selling price', 'number', p.price], ['o', 'What it cost you (one)', 'number', p.cost], ['m', 'Warn me when stock is this or less', 'number', p.min_qty || '']];
+    var form = function (p) { p = p || {}; var f = [['n', 'Product name', 'text', p.name], ['c', 'Type (Frame, Album, Print...)', 'text', p.category], ['k', 'Code (optional)', 'text', p.sku], ['p', 'Selling price', 'number', p.price], ['o', 'What it cost you (one)', 'number', p.cost], ['m', 'Warn me when stock is this or less', 'number', p.min_qty || ''], ['im', 'Picture (optional)', 'image', p.image || '']];
       if (!p.id) { f.push(['q', 'How many do you have now?', 'number', '']); if (needBr) f.push(['bb', 'Which branch has them?', 'select', brs[0] ? brs[0].id : '', brs.map(function (x) { return [x.id, x.name]; })]); } else f.push(['a', 'Sold here', 'select', p.active ? '1' : '0', [['1', 'Yes'], ['0', 'No (hide it)']]]);
-      ask(p.id ? 'Edit product' : 'New product', f, function (g) { var d = { id: p.id, name: g('n'), category: g('c'), sku: g('k'), price: g('p'), cost: g('o'), min_qty: g('m') }; if (!p.id) { d.qty = g('q'); if (needBr) d.branch_id = g('bb'); } else d.active = g('a') === '1' ? 1 : 0; return act(rawCall('studioSaveProduct', [d]).then(function (r) { if (!r.ok) { toast(r.error, true); return false; } toast('Saved.'); reload(); })); }); };
+      ask(p.id ? 'Edit product' : 'New product', f, function (g) { var d = { id: p.id, name: g('n'), category: g('c'), sku: g('k'), price: g('p'), cost: g('o'), min_qty: g('m'), image: g('im') }; if (!p.id) { d.qty = g('q'); if (needBr) d.branch_id = g('bb'); } else d.active = g('a') === '1' ? 1 : 0; return act(rawCall('studioSaveProduct', [d]).then(function (r) { if (!r.ok) { toast(r.error, true); return false; } toast('Saved.'); reload(); })); }); };
     $('#np', b).onclick = function () { form(); }; $$('[data-ed]', b).forEach(function (x) { x.onclick = function () { form(byId(x.dataset.ed)); }; });
     $$('[data-rv]', b).forEach(function (x) { x.onclick = function () { var p = byId(x.dataset.rv); ask('Stock came in - ' + p.name, [['q', 'How many came in?', 'number', '']].concat(needBr ? [pickB()] : []).concat([['u', 'Cost of one (optional)', 'number', ''], ['n', 'From whom / note (optional)', 'text', '']]), function (g) { return act(rawCall('studioStockReceive', [{ product_id: p.id, qty: g('q'), branch_id: needBr ? g('branch_id') : undefined, unit_cost: g('u'), note: g('n') }]).then(function (r) { if (!r.ok) { toast(r.error, true); return false; } toast('Now ' + r.data.qty + ' in stock.'); reload(); })); }, 'Add to stock'); }; });
     $$('[data-aj]', b).forEach(function (x) { x.onclick = function () { var p = byId(x.dataset.aj); ask('Count - ' + p.name, [['q', 'How many are really on the shelf?', 'number', pr.branch_id ? p.qty : '']].concat(needBr ? [pickB()] : []).concat([['r', 'Why is it different? (counted, broken, lost...)', 'text', '']]), function (g) { return act(rawCall('studioStockAdjust', [{ product_id: p.id, new_qty: g('q'), branch_id: needBr ? g('branch_id') : undefined, reason: g('r') }]).then(function (r) { if (!r.ok) { toast(r.error, true); return false; } toast('Stock is now ' + r.data.qty + '.'); reload(); })); }, 'Save count'); }; });
